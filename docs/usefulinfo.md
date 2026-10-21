@@ -1,5 +1,5 @@
 # Truck Platooning
-
+link from presentation - https://www.labroots.com/trending/chemistry-and-physics/7405/band-semi-trailerstruck-platooning
 
 ## Peloton
 - [You-tube video 1](https://www.youtube.com/watch?v=827BKbqu9b4)
