@@ -34,6 +34,23 @@ Vehicles wirelessly connected to each other and to cooperating control system
 Simultaneous braking
 Distance: approx. 10 metres
 
+
+
+## 5G NR-V2X 
+| Feature / characteristic | Description | Relevance to our truck platooning project |
+|---|---|---|
+| **Direct communication (PC5)** | Trucks exchange messages directly without routing them through a base station or cloud server. | Supports direct exchange of vehicle status and coordination messages. |
+| **Unicast** | Sends messages to one specific receiver. | Suitable for joining requests, individual responses, and communication with a specific truck. |
+| **Groupcast** | Sends messages to a defined group of receivers. | Suitable for sharing information within the platoon. |
+| **Broadcast** | Sends messages to nearby compatible receivers. | Supports general awareness messages beyond the platoon. |
+| **HARQ feedback** | Supports reception feedback and feedback-based retransmissions for unicast and groupcast. | Improves the probability of successful reception, although retransmissions add delay. |
+| **Flexible resource allocation** | Supports both periodic and event-driven traffic. | Accommodates regular speed and acceleration updates as well as sudden braking warnings. |
+| **Quality of Service (QoS)** | Supports different communication requirements for different data flows. | Allows urgent warnings and routine updates to receive different treatment. |
+| **Operation without cellular coverage** | Mode 2 allows trucks to select transmission resources autonomously. | Enables direct communication outside mobile network coverage. |
+| **Latency and reliability** | Provides mechanisms for demanding V2X applications; actual performance depends on configuration and radio conditions. | Suitable for cooperative platooning, while still requiring timeout detection and fallback behaviour. |
+
+**Selection rationale:** We selected 5G NR-V2X because it combines direct communication, individual and group messaging, and feedback-based retransmissions. These capabilities support the communication needs of our truck platooning system.
+
 Step 4 Autonomous
 First driver takes lead, others autonomous
 Vehicles wirelessly connected to each other and to cooperating control system
