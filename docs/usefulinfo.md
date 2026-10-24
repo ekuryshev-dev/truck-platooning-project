@@ -34,8 +34,50 @@ Vehicles wirelessly connected to each other and to cooperating control system
 Simultaneous braking
 Distance: approx. 10 metres
 
+Step 4 Autonomous
+First driver takes lead, others autonomous
+Vehicles wirelessly connected to each other and to cooperating control system
+Simultaneous braking
+Distance: approx. 10 metres
 
+---
 
+## update 24.10.2026 - Useful research materials
+### 1. Truck Platooning and Emergency Braking
+1. **[Development of Truck Platooning System Including Emergency Braking Function (2023)](https://saemobilus.sae.org/papers/development-truck-platooning-system-including-emergency-braking-function-vehicle-loop-vil-testing-2023-01-0571)**  
+   Development and testing of a truck platooning system with coordinated emergency braking and Vehicle-in-the-Loop (VIL) testing.
+
+2. **[ENSEMBLE – Functional Specification for Multi-Brand Truck Platooning (2022)](https://publications.tno.nl/publication/34640520/7W6Wtu/mascalchi-2022-final.pdf)**  
+   Technical requirements and specifications for interoperable truck platooning, including vehicle coordination, safety, and platooning functions.
+
+## 2. Brake Performance Monitoring
+3. **[Real-Time Dynamic Brake Assessment for Heavy Commercial Vehicle Safety (2020)](https://saemobilus.sae.org/papers/real-time-dynamic-brake-assessment-heavy-commercial-vehicle-safety-2020-01-1646)**  
+   Methods for evaluating truck braking performance during normal driving to identify reduced braking capability.
+
+4. **[Real-Time Dynamic Brake Assessment – Proof of Concept (2011)](https://www.ornl.gov/publications/real-time-dynamic-brake-assessment-proof-of-concept-final-report/)**  
+   Research on estimating braking performance using vehicle operating data without dedicated laboratory testing.
+
+5. **[A Review of Brake Performance Monitoring Systems (2025)](https://www.trl.co.uk/uploads/trl/documents/PPR2075-Brake-Performance-Monitoring-Systems.pdf)**  
+   Review of existing electronic brake monitoring systems, their capabilities, limitations, and potential applications in automated vehicles.
+
+6. **[Application of a Heavy Vehicle Brake Condition Monitoring System (2002)](https://depts.washington.edu/trac/bulkdisk/pdf/Heavy_Vehicle_Brake_Monitor_System.pdf)**  
+   On-board monitoring of air brake condition using brake pressure, deceleration, and pressure response time to detect brake deterioration.
+
+## 3. Tire-Road Friction and Braking Dynamics
+7. **[Tire-Road Interaction: A Comprehensive Review (2025)](https://www.mdpi.com/2075-1702/13/11/1005)**  
+   Overview of tire-road friction and how road conditions, tire wear, temperature, load, and other factors affect vehicle grip and braking.
+
+8. **[Estimation of Road Frictional Force and Wheel Slip for ABS Control (2019)](https://discovery.ucl.ac.uk/id/eprint/10059709/)**  
+   Methods for estimating road friction and wheel slip using vehicle dynamics and sliding-mode observers to improve ABS control.
+
+9. **[Tyre-Road Friction Estimation Based on Braking Force Distribution (2019)](https://journals.sagepub.com/doi/10.1177/0954407018765277)**  
+   An algorithm for estimating the tire-road friction coefficient during braking using deceleration, wheel speeds, and braking force distribution.
+
+## 4. Aerodynamics and Fuel Efficiency
+10. **[Influences on Energy Savings of Heavy Trucks Using Cooperative Adaptive Cruise Control](https://tc.canada.ca/en/programs/ecotechnology-vehicles-program/technical-papers/influences-energy-savings-heavy-trucks-using-cooperative-adaptive-cruise-control)**  
+    Experimental study of fuel savings in truck platoons at different following distances, including the effects of aerodynamics and traffic conditions.
+
+---
 ## 5G NR-V2X 
 | Feature / characteristic | Description | Relevance to our truck platooning project |
 |---|---|---|
@@ -51,8 +93,3 @@ Distance: approx. 10 metres
 
 **Selection rationale:** We selected 5G NR-V2X because it combines direct communication, individual and group messaging, and feedback-based retransmissions. These capabilities support the communication needs of our truck platooning system.
 
-Step 4 Autonomous
-First driver takes lead, others autonomous
-Vehicles wirelessly connected to each other and to cooperating control system
-Simultaneous braking
-Distance: approx. 10 metres
