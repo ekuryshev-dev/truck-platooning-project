@@ -50,31 +50,39 @@ Distance: approx. 10 metres
 2. **[ENSEMBLE – Functional Specification for Multi-Brand Truck Platooning (2022)](https://publications.tno.nl/publication/34640520/7W6Wtu/mascalchi-2022-final.pdf)**  
    Technical requirements and specifications for interoperable truck platooning, including vehicle coordination, safety, and platooning functions.
 
+
+3. **[Cooperative Adaptive Cruise Control System Identification in Multi-Brand Truck Platooning (2026)](https://link.springer.com/article/10.1007/s13177-025-00604-7)**  
+    Analysis and modeling of CACC systems from different truck manufacturers, focusing on platoon stability, braking response, and improved coordination during emergency braking.
+
+4. **[Evaluating Traffic Efficiency and Safety by Varying Truck Platoon Characteristics in a Critical Traffic Situation (2020)](https://journals.sagepub.com/doi/10.1177/0361198120935443)**  
+    Simulation-based evaluation of how platoon size, following distance, speed, and merging maneuvers affect traffic efficiency and safety under critical traffic conditions.
+
+
 ## 2. Brake Performance Monitoring
-3. **[Real-Time Dynamic Brake Assessment for Heavy Commercial Vehicle Safety (2020)](https://saemobilus.sae.org/papers/real-time-dynamic-brake-assessment-heavy-commercial-vehicle-safety-2020-01-1646)**  
+5. **[Real-Time Dynamic Brake Assessment for Heavy Commercial Vehicle Safety (2020)](https://saemobilus.sae.org/papers/real-time-dynamic-brake-assessment-heavy-commercial-vehicle-safety-2020-01-1646)**  
    Methods for evaluating truck braking performance during normal driving to identify reduced braking capability.
 
-4. **[Real-Time Dynamic Brake Assessment – Proof of Concept (2011)](https://www.ornl.gov/publications/real-time-dynamic-brake-assessment-proof-of-concept-final-report/)**  
+6. **[Real-Time Dynamic Brake Assessment – Proof of Concept (2011)](https://www.ornl.gov/publications/real-time-dynamic-brake-assessment-proof-of-concept-final-report/)**  
    Research on estimating braking performance using vehicle operating data without dedicated laboratory testing.
 
-5. **[A Review of Brake Performance Monitoring Systems (2025)](https://www.trl.co.uk/uploads/trl/documents/PPR2075-Brake-Performance-Monitoring-Systems.pdf)**  
+7. **[A Review of Brake Performance Monitoring Systems (2025)](https://www.trl.co.uk/uploads/trl/documents/PPR2075-Brake-Performance-Monitoring-Systems.pdf)**  
    Review of existing electronic brake monitoring systems, their capabilities, limitations, and potential applications in automated vehicles.
 
-6. **[Application of a Heavy Vehicle Brake Condition Monitoring System (2002)](https://depts.washington.edu/trac/bulkdisk/pdf/Heavy_Vehicle_Brake_Monitor_System.pdf)**  
+8. **[Application of a Heavy Vehicle Brake Condition Monitoring System (2002)](https://depts.washington.edu/trac/bulkdisk/pdf/Heavy_Vehicle_Brake_Monitor_System.pdf)**  
    On-board monitoring of air brake condition using brake pressure, deceleration, and pressure response time to detect brake deterioration.
 
 ## 3. Tire-Road Friction and Braking Dynamics
-7. **[Tire-Road Interaction: A Comprehensive Review (2025)](https://www.mdpi.com/2075-1702/13/11/1005)**  
+9. **[Tire-Road Interaction: A Comprehensive Review (2025)](https://www.mdpi.com/2075-1702/13/11/1005)**  
    Overview of tire-road friction and how road conditions, tire wear, temperature, load, and other factors affect vehicle grip and braking.
 
-8. **[Estimation of Road Frictional Force and Wheel Slip for ABS Control (2019)](https://discovery.ucl.ac.uk/id/eprint/10059709/)**  
+10. **[Estimation of Road Frictional Force and Wheel Slip for ABS Control (2019)](https://discovery.ucl.ac.uk/id/eprint/10059709/)**  
    Methods for estimating road friction and wheel slip using vehicle dynamics and sliding-mode observers to improve ABS control.
 
-9. **[Tyre-Road Friction Estimation Based on Braking Force Distribution (2019)](https://journals.sagepub.com/doi/10.1177/0954407018765277)**  
+11. **[Tyre-Road Friction Estimation Based on Braking Force Distribution (2019)](https://journals.sagepub.com/doi/10.1177/0954407018765277)**  
    An algorithm for estimating the tire-road friction coefficient during braking using deceleration, wheel speeds, and braking force distribution.
 
 ## 4. Aerodynamics and Fuel Efficiency
-10. **[Influences on Energy Savings of Heavy Trucks Using Cooperative Adaptive Cruise Control](https://tc.canada.ca/en/programs/ecotechnology-vehicles-program/technical-papers/influences-energy-savings-heavy-trucks-using-cooperative-adaptive-cruise-control)**  
+12. **[Influences on Energy Savings of Heavy Trucks Using Cooperative Adaptive Cruise Control](https://tc.canada.ca/en/programs/ecotechnology-vehicles-program/technical-papers/influences-energy-savings-heavy-trucks-using-cooperative-adaptive-cruise-control)**  
     Experimental study of fuel savings in truck platoons at different following distances, including the effects of aerodynamics and traffic conditions.
 
 ---
