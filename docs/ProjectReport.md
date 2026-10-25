@@ -57,10 +57,85 @@ The following information might be used by the V2V system:
 | Video Streaming     | Real-time video transmission from the leader truck to the following trucks, allowing their drivers to observe the road ahead.                          | fps; resolution in pixels; bitrate in Mbps; latency in ms |
 
 ## Communication State Machine
+**IDLE & HANDSHAKE:** The system searches for an active platoon and exchanges static initialization data (e.g., truck weight).
 
+**CONNECTED:** Normal operating mode with an active "X" Hz telemetry flow and continuous voice channel transmission.
 
+**DISCONNECTING:** Triggered when a truck leaves the platoon, ensuring the rest of the network is notified before the radio link is closed.
+
+**RECONNECTING_WAIT:** A fault-tolerance grace period. If a packet is dropped, the system waits up to "X" seconds to recover the signal.
+
+**LINK_FAILED:** Final confirmation of connection loss. The network unit triggers a flag, forcing the vehicle to transition its physical control scheme to a degraded or standalone mode.
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE : Power On
+    IDLE --> HANDSHAKE : Join Request
+    HANDSHAKE --> CONNECTED : Successful Negotiation
+    
+    %% Normal Operation & Voluntary Leave
+    CONNECTED --> DISCONNECTING : Leave Request (Uncoupling)
+    DISCONNECTING --> IDLE : Connection Closed
+    
+    %% Fault Tolerance & Failures
+    CONNECTED --> RECONNECTING_WAIT : Packet Lost
+    RECONNECTING_WAIT --> CONNECTED : Signal Recovered
+    RECONNECTING_WAIT --> LINK_FAILED : Wait Timer > 2s
+    LINK_FAILED --> IDLE : Network Reset
+```
 ## Behavior State Machine
+**STANDALONE_MODE:** The truck operates via standard manual driving or basic ACC, relying solely on local sensors without cooperative V2X data.
 
+**COUPLING_MANEUVER:** The truck adjusts its speed and distance to safely merge into an active platoon formation.
+
+**PLATOONING_ACTIVE:** Optimal state executing the C-ACC loop. The truck maintains a tight gap utilizing combined V2X and local radar data.
+
+**SUB_PLATOONING_MODE (Cut-in Handling):** Triggered when an external vehicle enters the gap between two trucks. The follower truck gracefully decelerates to increase the physical safety gap using its local radar, but logically remains part of the platoon by continuing to listen to the leader's V2X telemetry.
+
+**EMERGENCY_OVERRIDE:** Triggered by critical events (e.g., the network state machine declaring LINK_FAILED or an emergency braking alert). The system applies maximum braking pressure and alerts the driver to take manual control.
+```mermaid
+stateDiagram-v2
+    [*] --> STANDALONE_MODE : Ignition
+    
+    STANDALONE_MODE --> COUPLING_MANEUVER : V2X Handshake Initiated
+    COUPLING_MANEUVER --> PLATOONING_ACTIVE : Coupling Successful
+    
+    %% Normal and Cut-in Operations
+    PLATOONING_ACTIVE --> SUB_PLATOONING_MODE : Cut In Detected
+    SUB_PLATOONING_MODE --> PLATOONING_ACTIVE : Path Cleared
+    PLATOONING_ACTIVE --> STANDALONE_MODE : Voluntary Uncoupling
+    
+    %% Failures and Emergencies
+    PLATOONING_ACTIVE --> EMERGENCY_OVERRIDE : Network Failed or Emergency
+    SUB_PLATOONING_MODE --> EMERGENCY_OVERRIDE : Network Failed or Collision Risk
+    EMERGENCY_OVERRIDE --> STANDALONE_MODE : Manual Control Resumed
+```
 
 ## Behavior Activity Diagram
+**Parallel Execution:** The system simultaneously reads the physical environment via local sensors (radar, topography) and the predictive kinematics from the V2X payload.
 
+**Data Fusion:** By combining local distance measurements with the leader's exact acceleration and torque intent, the system eliminates mechanical reaction delays.
+
+**Decision Node:** The algorithm prioritizes safety over efficiency. If an emergency braking flag or severe deceleration is detected, it immediately bypasses the efficiency calculations to apply maximum braking. Otherwise, it calculates the most fuel-efficient acceleration curve based on road incline and friction.
+```mermaid
+flowchart TD
+    Start((Start Loop)) --> Fork1{Data Sync}
+    
+    %% Parallel Data Gathering
+    Fork1 --> ReadSensors[Read Local Sensors: Radar, Incline, Friction]
+    Fork1 --> ReadV2X[Read V2X Payload: Leader Accel, Torque]
+    
+    ReadSensors --> Join1{Merge}
+    ReadV2X --> Join1
+    
+    %% Processing
+    Join1 --> CalcError[Calculate Distance Error & Relative Velocity]
+    CalcError --> Decision{Emergency Event?}
+    
+    %% Actuation
+    Decision -->|Yes: Leader Braking Hard| Brake[Apply Maximum Braking Pressure]
+    Decision -->|No: Normal Operation| EcoDrive[Calculate Optimal Acceleration for Fuel Efficiency]
+    
+    Brake --> Actuate[Send Signal to Actuators]
+    EcoDrive --> Actuate
+    Actuate --> End((End Loop))
+```
