@@ -98,6 +98,11 @@ Distance: approx. 10 metres
 15. **[Influences on Energy Savings of Heavy Trucks Using Cooperative Adaptive Cruise Control](https://tc.canada.ca/en/programs/ecotechnology-vehicles-program/technical-papers/influences-energy-savings-heavy-trucks-using-cooperative-adaptive-cruise-control)**  
     Experimental study of fuel savings in truck platoons at different following distances, including the effects of aerodynamics and traffic conditions.
 
+### 6. SysML
+
+16. **[A Practical Guide to SysML (Second Edition)](https://hbz-fdo.primo.exlibrisgroup.com/permalink/49HBZ_FDO/lpn8bp/alma991005019501206451
+)**  
+    Book used as a reference in class. Chapter 4 includes examples of diagrams and state machines, among others..
 
 ---
 ## 5G NR-V2X 
