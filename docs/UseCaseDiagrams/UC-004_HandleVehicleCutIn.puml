@@ -1,0 +1,85 @@
+@startuml
+title UC-04: Handle a Vehicle Cut-in
+
+skinparam shadowing false
+skinparam backgroundColor white
+
+|Driver C|
+|Truck C's on-board system|
+start
+:A-B-C-D travelling in platoon;
+:Detect cut-in between B and C;
+
+if (Immediate collision risk?) then (Yes)
+  :Trigger emergency response;
+  :Notify affected drivers;
+  stop
+else (No)
+  :Maintain safe gap to new vehicle;
+endif
+
+|Other platoon on-board systems|
+:Truck D maintains gap to C;
+:Front group A-B continues safely;
+
+|Truck C's on-board system|
+:Record temporary groups A-B and C-D;
+:Preserve communication where possible;
+:Enter transition-to-manual mode;
+:Request takeover and start reaction interval;
+:Maintain local sensor-based control;
+
+|Driver C|
+:Receive takeover request;
+
+|Truck C's on-board system|
+if (Driver responds before timeout?) then (Yes)
+  |Driver C|
+  :Take manual control;
+  |Truck C's on-board system|
+  :Confirm handover;
+else (No)
+  :Initiate minimal-risk stop;
+  :Notify reachable platoon members;
+  stop
+endif
+
+:Monitor vehicle and system status;
+if (Required data valid?) then (No)
+  :Apply fault-response procedure;
+  stop
+else (Yes)
+endif
+
+if (External vehicle left?) then (No)
+  :Remain in permitted safe mode;
+  stop
+else (Yes)
+endif
+
+if (Merge authorized and conditions suitable?) then (No)
+  :Do not merge;
+  :Remain in manual mode;
+  stop
+else (Yes)
+  |Driver C|
+  :Request automatic control resumption;
+  |Truck C's on-board system|
+  :Verify activation conditions;
+  if (Activation conditions met?) then (No)
+    :Defer merge;
+    stop
+  else (Yes)
+  endif
+  :Receive valid merge assignments;
+  :Initiate coordinated platoon merge;
+
+  |Vehicle control interfaces|
+  :Adjust C-D relative to A-B;
+
+  |Truck C's on-board system|
+  :Restore A-B-C-D formation;
+  :Verify following and notify drivers;
+  stop
+endif
+@enduml

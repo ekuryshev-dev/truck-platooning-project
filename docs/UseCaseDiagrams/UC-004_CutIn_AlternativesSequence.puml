@@ -1,0 +1,73 @@
+@startuml
+title UC-04: Handle a Vehicle Cut-in - Alternative Interactions
+
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam sequenceMessageAlign center
+
+participant "Driver C" as Driver
+participant "Truck C\non-board system" as C
+participant "Vehicle systems\n(sensor/control)" as Vehicle
+participant "Truck D\non-board system" as D
+participant "Front group A-B\non-board systems" as AB
+
+note over C,AB
+Alternative scenarios for UC-04.
+Each branch represents a separate execution.
+end note
+
+alt Immediate collision risk
+  Vehicle -> C : Detect immediate collision risk
+  C -> Vehicle : Trigger emergency braking
+
+  par Notify Truck D
+    C -> D : Emergency notification
+  else Notify front group
+    C -> AB : Emergency notification
+  end
+
+else Driver takeover timeout
+  C -> Driver : Request manual takeover
+  C -> C : Start reaction interval
+  C -> Vehicle : Maintain sensor-based control
+
+  ... Reaction interval expires ...
+
+  C -> C : Takeover not confirmed
+  C -> Vehicle : Initiate minimal-risk stop
+
+  par Notify Truck D
+    C -> D : Platoon-stop notification
+  else Notify front group
+    C -> AB : Platoon-stop notification
+  end
+
+else Intervening vehicle remains
+  Vehicle -> C : Vehicle still detected ahead
+  C -> Vehicle : Maintain permitted safe mode
+  C -> AB : Postpone platoon merge
+
+else Required data or link failure
+  C -> C : Detect invalid data or link failure
+
+  opt Communication link failure
+    C -> D : Attempt link recovery
+
+    ... Recovery timeout ...
+
+    C -> Driver : Request takeover
+  end
+
+  C -> Vehicle : Apply safe fault response
+  C -> AB : Suspend merge if reachable
+
+else Merge unsafe or unauthorized
+  C -> AB : Request merge authorization
+  AB --> C : Merge rejected or conditions unsafe
+  C -> D : Defer coordinated merge
+  C -> Driver : Notify postponed reassembly
+
+end
+
+@enduml

@@ -1,0 +1,73 @@
+@startuml
+title UC-04: Handle a Vehicle Cut-in - Main Interaction
+
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam sequenceMessageAlign center
+
+participant "Driver C" as Driver
+participant "Truck C\non-board system" as C
+participant "Vehicle systems\n(sensor/control)" as Vehicle
+participant "Truck D\non-board system" as D
+participant "Front group A-B\non-board systems" as AB
+
+note over C,AB
+A-B-C-D following automatically.
+Truck A is the designated leader.
+end note
+
+Vehicle -> C : Detect vehicle cut-in
+C -> C : Validate data and assess risk
+
+par Truck C safety control
+  C -> Vehicle : Maintain safe following gap
+else Truck D following
+  C -> D : Notify cut-in event
+  D -> D : Validate received status
+  D -> Vehicle : Maintain safe gap behind C
+else Front group operation
+  C -> AB : Notify temporary separation
+  AB -> AB : Continue safe following
+end
+
+C -> C : Record temporary groups A-B and C-D
+C -> Driver : Request manual takeover
+C -> C : Start reaction interval
+C -> Vehicle : Maintain local automatic control
+Driver -> C : Confirm takeover before timeout
+C -> Vehicle : Transfer control to driver
+C --> Driver : Confirm handover completion
+
+note over C,AB
+Continue after confirmed takeover,
+valid data and departure of cut-in vehicle.
+end note
+
+Vehicle -> C : Confirm intervening vehicle has left
+
+C -> AB : Request merge authorization
+AB --> C : Authorize merge and send assignments
+AB -> D : Send valid position assignment
+
+Driver -> C : Request automatic control resumption
+C -> Vehicle : Check activation conditions
+Vehicle --> C : Activation conditions satisfied
+C -> Vehicle : Activate automatic control
+
+C -> AB : Initiate coordinated merge
+C -> D : Start rear-group positioning
+
+par Truck C positioning
+  C -> Vehicle : Adjust distance relative to B
+else Truck D following
+  D -> Vehicle : Maintain safe distance to C
+end
+
+Vehicle --> C : Following conditions satisfied
+
+C -> AB : Confirm restored A-B-C-D formation
+C -> D : Confirm restored truck order
+C -> Driver : Notify merge completion
+
+@enduml

@@ -158,28 +158,54 @@ Detailed procedures for planned departure, control handover, fault handling, MRM
 |---|---|
 | ID | UC-04 |
 | Name | Handle a Vehicle Cut-in |
-| Primary actor | _ |
-| Supporting actors | _ |
+| Primary actor | Driver of Truck C, the first truck of the rear sub-platoon, who is requested to take manual control following the cut-in. |
+| Supporting actors | On-board systems of the other platoon trucks; vehicle systems providing sensor measurements and executing control commands; drivers of the affected trucks; dispatch service for applicable notifications. |
 | Goal | To handle a vehicle cut-in while preserving platoon membership and communication, and automatically restore the original platoon when conditions permit without requiring all trucks to rejoin. |
-| Preconditions | _ |
-| Trigger | _ |
-| Successful outcome | _ |
-| Unsuccessful outcome | _ |
+| Preconditions | Trucks A-B-C-D are traveling together in an active platoon, with Truck A as the leader and Trucks B, C, and D operating in automatic platoon-following mode. The required on-board systems are operational, local sensor measurements are available and valid, and stable communication and exchange of required platoon data are maintained between the participating trucks. |
+| Trigger | A non-platoon vehicle enters the gap between two consecutive platoon trucks, specifically between Trucks B and C in the reference scenario, interrupting the normal platoon formation. |
+| Successful outcome | The cut-in is detected, and Trucks C and D automatically adjust their motion to maintain safe distances. The original formation temporarily operates as two sub-platoons, A-B and C-D, with Truck C acting as the temporary leader of the rear group. The driver of Truck C is requested to take manual control. Original platoon membership and communication are preserved. Once the intervening vehicle leaves and the required safety and control conditions are satisfied, the system initiates reassembly and restores the original A-B-C-D formation without requiring the trucks to rejoin the platoon. |
+| Unsuccessful outcome | The original platoon cannot be safely reassembled because the intervening vehicle remains, required communication or sensor data become unavailable, or merge conditions are not satisfied. Reassembly is postponed or cancelled, and the affected trucks remain in their permitted safe operating modes. If the driver fails to confirm takeover within the configured reaction interval, Truck C initiates a minimal-risk stop and notifies reachable platoon members. |
+
 
 ### Basic Course
 
-1. _
-2. _
+1. Trucks A, B, C, and D travel together in an active platoon led by Truck A. Trucks B, C, and D operate in automatic platoon-following mode, maintaining their target distances from the preceding trucks while exchanging the required platoon data.
+2. A non-platoon vehicle enters the gap between Trucks B and C, interrupting the original platoon formation.
+3. The on-board system of Truck C detects the intervening vehicle using local sensor measurements. It identifies that Truck B is no longer the immediately preceding vehicle and recognizes the interruption of normal platoon-following conditions.
+4. Truck C automatically adjusts its longitudinal control to maintain a safe distance from the intervening vehicle. Truck D continues adjusting its motion relative to Truck C. The affected trucks prioritize safe distance maintenance during the cut-in.
+5. The on-board systems exchange information about the cut-in event and notify the affected drivers. Truck C's on-board system initiates transition-to-manual mode and requests driver takeover. During the configured driver reaction interval, it maintains local sensor-based control and monitors for confirmed takeover. If the driver does not confirm takeover before the interval expires, the system initiates a minimal-risk stop and notifies reachable platoon members.
+6. The original platoon temporarily operates as two independent sub-platoons: A-B, led by Truck A, and C-D, with Truck C acting as the temporary leader. Each sub-platoon maintains appropriate distances independently. The original platoon membership, platoon ID, and communication between the participating trucks are preserved.
+7. While the sub-platoons operate separately, the on-board systems continuously monitor the intervening vehicle, local sensor measurements, relative positions and speeds, communication status, and the operating conditions required for reassembly.
+8. When the intervening vehicle leaves the gap between Trucks B and C, the system checks whether the original formation can be safely restored. The checks include required inter-vehicle distances, relative speeds, communication availability, and readiness of the relevant control functions.
+9. Once the configured merge-readiness and authorization conditions are satisfied, the on-board systems initiate the coordinated platoon-merge procedure. Valid role and position assignments are established before changes are applied. The rear group adjusts its motion to restore the original truck order and required following distances. Resumption of automatic control follows the applicable driver-initiated activation procedure.
+10. After the original A-B-C-D formation has been restored and the required automatic control and communication conditions are satisfied, the system returns to normal platoon-following operation. The affected drivers are notified, and the temporary sub-platoon arrangement ends without requiring the trucks to leave and rejoin the original platoon.
+
+
+### Activity Diagram
+
+![UC-04: Handle a Vehicle Cut-in](UseCaseDiagrams/UC-004_HandleVehicleCutIn.png)
+
 
 ### Alternative Courses
 
 | ID | Reference | Condition | Response and outcome |
 |---|---|---|---|
-| A1 | _ | _ | _ |
+| A1 | Steps 3-4 | The cut-in creates an immediate collision risk or requires emergency braking. | The affected trucks initiate the emergency braking procedure and notify the relevant drivers. Normal sub-platoon operation is interrupted until safe conditions are restored. |
+| A2 | Steps 5-6 | The driver of Truck C does not respond to the manual takeover request. | The on-board system maintains local sensor-based control during the driver reaction interval. If takeover is not confirmed before the configured timeout, it initiates a minimal-risk stop, notifies reachable platoon members, and gradually brings the truck to a stop. |
+| A3 | Steps 6-8 | The intervening vehicle remains between Trucks B and C. | The two sub-platoons continue operating independently while maintaining safe distances. Reassembly is postponed until the vehicle leaves and the required conditions are satisfied. |
+| A4 | Steps 6-9 | Required communication or sensor data become unavailable or invalid. | The system maintains local safety and attempts communication recovery where applicable. If a required link cannot be restored within the configured limit, the system initiates transition-to-manual mode. Reassembly is suspended until the required conditions are restored. |
+| A5 | Steps 8-10 | Reassembly is unsafe, unauthorized, or interrupted by an unsafe condition. | The system postpones or cancels reassembly and does not apply new role or position assignments. The affected trucks remain in the permitted operating mode or execute the applicable safety procedure. |
 
 ### Open Issues
 
+1. Define the criteria and sensor measurements required to reliably detect a vehicle cut-in.
+2. Define whether A-B and C-D remain temporary sub-platoons or become separate active platoons, including membership and leadership assignments.
+3. Specify how confirmed manual takeover, driver reaction timeout, and minimal-risk stopping affect the rear group C-D.
+4. Clarify whether automatic reassembly follows the authorized platoon-merge procedure, including readiness, role assignments, and driver- initiated control resumption.
+5. Define how the system handles unsuccessful reassembly, including communication failures and unsafe operating conditions.
+
 ---
+
 <a id="UC-05"></a>
 ## UC-05: Recover from Communication Loss
 
