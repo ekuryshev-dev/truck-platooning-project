@@ -1,0 +1,64 @@
+@startuml
+title UC-01: Join a Platoon
+
+|Driver of joining truck|
+start
+:Press Join;
+
+|Joining truck's on-board system|
+:Check required elements,\ninput availability and validity;
+if (Join readiness satisfied?) then (Yes)
+  :Attempt wireless connection\nto the platoon;
+else (No)
+  :Reject join attempt;
+  :Report reason to driver\nand Dispatch Service;
+  stop
+endif
+
+while (Connection established?) is (No)
+  :Retry connection until\nthe connection timeout;
+  if (Connection timeout expired?) then (Yes)
+    :End join attempt;
+    :Notify driver;
+    stop
+  endif
+endwhile (Yes)
+
+|Platoon Leader's ob-board system|
+:Perform admission checks;
+if (Admission accepted?) then (No)
+  |Joining truck's on-board system|
+  :Report unsuccessful admission\nto driver and Dispatch Service;
+  stop
+else (Yes)
+  :Confirm joining eligibility;
+endif
+
+|Joining truck's on-board system|
+:Start transmitting truck telemetry\nand receiving required platoon telemetry;
+while (Stable exchange of required data?) is (No)
+  :Observe data exchange;
+  if (Stable-exchange timeout expired?) then (Yes)
+    :Do not activate automatic\nplatoon-following mode;
+    stop
+  endif
+endwhile (Yes)
+
+:Notify driver and Dispatch Service\nthat admission succeeded;
+:Tell driver automatic control\nwill activate shortly;
+:Wait for driver-notification interval\nwhile monitoring readiness and data;
+
+if (Readiness and stable data exchange\nremain valid?) then (No)
+  :Do not activate automatic\nplatoon-following mode;
+  :Terminate joining procedure;
+  :Notify driver and Dispatch Service;
+  stop
+else (Yes)
+  :Transfer vehicle control\nto the on-board system;
+  |Vehicle control interfaces|
+  :Execute Join Maneuver and follow\nleader control commands;
+  |Joining truck's on-board system|
+  :Notify driver that automatic\nplatoon-following mode is active;
+  stop
+endif
+@enduml
