@@ -10,9 +10,13 @@ The requirements in this document follow the EARS specification format.
 
 **TPS-PLT-003 — Platoon roles and membership.** The on-board system installed in each participating truck shall support standalone operation and the leader-truck and follower-truck roles; while a platoon is active, the participating on-board systems shall maintain a consistent membership roster with exactly one designated leader truck, at least one follower truck, and an assigned role and position for each truck.
 
+**TPS-PLT-004 — Cooperative following.** While operating in platoon, the on-board system shall use local and exchanged vehicle data to maintain a fuel-efficient following distance within the configured safety limits.
+
 **TPS-PLT-005 — Join authorization and readiness.** When a join request is evaluated, the current leader truck's on-board system or the Dispatch Service shall authorize the request only after receiving valid readiness information from the joining truck's on-board system and confirming that the destination platoon can accept the joining truck.
 
 **TPS-PLT-006 — Platoon merge.** When two active platoons are authorized to merge, the on-board system on each current leader truck or the Dispatch Service shall coordinate a platoon-merge procedure; no participating truck shall apply a changed platoon role or position until its on-board system receives a valid merge assignment, and the resulting platoon shall have exactly one leader truck and a defined order for all participating trucks.
+
+
 
 ### Communications
 
