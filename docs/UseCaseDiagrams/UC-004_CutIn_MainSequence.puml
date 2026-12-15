@@ -1,0 +1,92 @@
+@startuml
+title UC-04: Handle a Vehicle Cut-in - Main Interaction
+
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam sequenceMessageAlign center
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
+
+participant "Driver C" as Driver
+participant "Truck C\non-board system" as C
+participant "Truck C\nvehicle systems" as Vehicle
+participant "Truck D\non-board system" as D
+participant "Front group A-B\non-board systems" as AB
+
+note over C,AB
+A-B-C-D share one platoon ID and confirmed member order.
+B is C's assigned predecessor; D follows C.
+end note
+
+Vehicle -> C : Report vehicle detected ahead
+C -> C : Identify cut-in between B and C
+
+par Truck C local safety
+  C -> Vehicle : Maintain safe gap to actual vehicle ahead
+else Truck D following
+  D -> D : Continue local gap control behind C
+else Front group operation
+  AB -> AB : Continue safe front-group control
+end
+
+C -> C : Set forward relationship = cut-in
+C -> D : VehicleUpdate (one-hop UDP broadcast)
+
+note over C,D
+D is a representative direct receiver.
+Other direct radio peers may also receive the update.
+VehicleUpdate is never relayed.
+end note
+
+C -> C : Continue as temporary A-B and C-D control groups
+C -> Driver : Request manual takeover
+C -> Vehicle : Maintain available safe local control
+
+Driver -> C : Confirm readiness for takeover
+C -> Vehicle : Transfer control to driver
+Vehicle --> C : Confirm actual control transfer
+C --> Driver : Confirm manual control active
+
+note over C,AB
+Platoon membership and assigned order remain unchanged.
+No JoinRequest or membership reassignment is needed.
+end note
+
+loop During temporary separation
+  Vehicle -> C : Report current forward observation
+  C -> C : Assess safety and data validity
+  C -> D : VehicleUpdate (periodic UDP broadcast)
+end
+
+Vehicle -> C : Report intervening vehicle has left
+C -> C : Verify B is the actual predecessor
+C -> C : Check safe gap and relative motion
+C -> C : Validate fresh required motion data
+
+Driver -> C : Request automatic control resumption
+C -> C : Check local CACC activation conditions
+
+group Successful CACC activation [all conditions satisfied]
+  C -> Vehicle : Activate CACC
+  Vehicle --> C : Confirm automatic control active
+end
+
+par Truck C restored following
+  C -> Vehicle : Maintain safe following behind B
+else Truck D following
+  D -> D : Maintain safe gap behind C
+end
+
+Vehicle --> C : Report stable following conditions
+C -> C : Set forward relationship = assigned predecessor
+C -> D : VehicleUpdate (normal UDP broadcast)
+C -> Driver : Notify restored formation
+
+note over C,AB
+Original A-B-C-D formation restored.
+No merge authorization, new membership record,
+or role assignment is required.
+end note
+
+@enduml
