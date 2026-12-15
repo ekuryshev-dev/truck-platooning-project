@@ -1,12 +1,15 @@
 @startuml
 title UC-04: Handle a Vehicle Cut-in
 
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
+skinparam defaultFontSize 14
 skinparam shadowing false
 skinparam backgroundColor white
 
-|Driver C|
 |Truck C's on-board system|
 start
+
 :A-B-C-D travelling in platoon;
 :Detect cut-in between B and C;
 
@@ -15,11 +18,11 @@ if (Immediate collision risk?) then (Yes)
   :Notify affected drivers;
   stop
 else (No)
-  :Maintain safe gap to new vehicle;
+  :Maintain safe gap to intervening vehicle;
 endif
 
 |Other platoon on-board systems|
-:Truck D maintains gap to C;
+:Truck D independently maintains gap to C;
 :Front group A-B continues safely;
 
 |Truck C's on-board system|
@@ -34,52 +37,110 @@ endif
 
 |Truck C's on-board system|
 if (Driver responds before timeout?) then (Yes)
+
   |Driver C|
   :Take manual control;
+
   |Truck C's on-board system|
   :Confirm handover;
+
 else (No)
   :Initiate minimal-risk stop;
   :Notify reachable platoon members;
   stop
 endif
 
-:Monitor vehicle and system status;
-if (Required data valid?) then (No)
-  :Apply fault-response procedure;
-  stop
-else (Yes)
-endif
+' Monitor the intervening vehicle continuously
+while (External vehicle still present?) is (Yes)
 
-if (External vehicle left?) then (No)
-  :Remain in permitted safe mode;
-  stop
-else (Yes)
-endif
+  :Maintain permitted safe operating mode;
+  :Monitor intervening vehicle and system status;
 
-if (Merge authorized and conditions suitable?) then (No)
-  :Do not merge;
-  :Remain in manual mode;
-  stop
-else (Yes)
-  |Driver C|
-  :Request automatic control resumption;
-  |Truck C's on-board system|
-  :Verify activation conditions;
-  if (Activation conditions met?) then (No)
-    :Defer merge;
+  if (Required data valid?) then (No)
+    :Apply fault-response procedure;
     stop
   else (Yes)
   endif
-  :Receive valid merge assignments;
-  :Initiate coordinated platoon merge;
 
-  |Vehicle control interfaces|
-  :Adjust C-D relative to A-B;
+endwhile (No)
 
-  |Truck C's on-board system|
-  :Restore A-B-C-D formation;
-  :Verify following and notify drivers;
+' Reassembly monitoring and authorization
+:Evaluate reassembly readiness;
+
+repeat
+
+  :Monitor intervening vehicle, safety,
+  communication and control status;
+
+  if (Required data valid?) then (No)
+    :Apply fault-response procedure;
+    stop
+  else (Yes)
+  endif
+
+  if (Reassembly cancelled?) then (Yes)
+    :Maintain permitted safe operating mode;
+    :Terminate reassembly procedure;
+    stop
+  else (No)
+  endif
+
+  if (External vehicle present in gap?) then (Yes)
+    :Postpone reassembly;
+    :Continue monitoring;
+
+  else (No)
+
+    if (Merge authorized and conditions suitable?) then (No)
+      :Postpone reassembly;
+      :Continue monitoring;
+
+    else (Yes)
+
+      |Driver C|
+      :Request automatic control resumption;
+
+      |Truck C's on-board system|
+      :Verify activation conditions;
+
+      if (Activation conditions met?) then (No)
+        :Defer merge and remain in safe mode;
+        :Continue monitoring;
+
+      else (Yes)
+        :Confirm reassembly readiness;
+      endif
+
+    endif
+  endif
+
+repeat while (Reassembly readiness confirmed?) is (No)
+->Yes;
+
+' Coordinated reassembly
+:Receive valid merge assignments;
+:Activate authorized automatic control
+for coordinated reassembly;
+:Initiate coordinated platoon merge;
+
+:Coordinate rear-group reassembly;
+:Adjust Truck C's local motion;
+
+|Other platoon on-board systems|
+:Each affected truck independently adjusts
+its motion and following distance;
+
+|Truck C's on-board system|
+:Restore A-B-C-D formation;
+:Verify safe following and communication;
+
+if (Normal following conditions satisfied?) then (No)
+  :Apply applicable safety procedure;
   stop
+else (Yes)
+  :Resume normal platoon-following operation;
+  :Notify affected drivers;
 endif
+
+stop
 @enduml

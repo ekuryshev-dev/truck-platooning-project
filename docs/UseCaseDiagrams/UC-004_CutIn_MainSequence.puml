@@ -5,69 +5,88 @@ hide footbox
 skinparam shadowing false
 skinparam backgroundColor white
 skinparam sequenceMessageAlign center
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
 
 participant "Driver C" as Driver
 participant "Truck C\non-board system" as C
-participant "Vehicle systems\n(sensor/control)" as Vehicle
+participant "Truck C\nvehicle systems" as Vehicle
 participant "Truck D\non-board system" as D
 participant "Front group A-B\non-board systems" as AB
 
 note over C,AB
-A-B-C-D following automatically.
-Truck A is the designated leader.
+A-B-C-D share one platoon ID and confirmed member order.
+B is C's assigned predecessor; D follows C.
 end note
 
-Vehicle -> C : Detect vehicle cut-in
-C -> C : Validate data and assess risk
+Vehicle -> C : Report vehicle detected ahead
+C -> C : Identify cut-in between B and C
 
-par Truck C safety control
-  C -> Vehicle : Maintain safe following gap
+par Truck C local safety
+  C -> Vehicle : Maintain safe gap to actual vehicle ahead
 else Truck D following
-  C -> D : Notify cut-in event
-  D -> D : Validate received status
-  D -> Vehicle : Maintain safe gap behind C
+  D -> D : Continue local gap control behind C
 else Front group operation
-  C -> AB : Notify temporary separation
-  AB -> AB : Continue safe following
+  AB -> AB : Continue safe front-group control
 end
 
-C -> C : Record temporary groups A-B and C-D
+C -> C : Set forward relationship = cut-in
+C -> D : VehicleUpdate (one-hop UDP broadcast)
+
+note over C,D
+D is a representative direct receiver.
+Other direct radio peers may also receive the update.
+VehicleUpdate is never relayed.
+end note
+
+C -> C : Continue as temporary A-B and C-D control groups
 C -> Driver : Request manual takeover
-C -> C : Start reaction interval
-C -> Vehicle : Maintain local automatic control
-Driver -> C : Confirm takeover before timeout
+C -> Vehicle : Maintain available safe local control
+
+Driver -> C : Confirm readiness for takeover
 C -> Vehicle : Transfer control to driver
-C --> Driver : Confirm handover completion
+Vehicle --> C : Confirm actual control transfer
+C --> Driver : Confirm manual control active
 
 note over C,AB
-Continue after confirmed takeover,
-valid data and departure of cut-in vehicle.
+Platoon membership and assigned order remain unchanged.
+No JoinRequest or membership reassignment is needed.
 end note
 
-Vehicle -> C : Confirm intervening vehicle has left
-
-C -> AB : Request merge authorization
-AB --> C : Authorize merge and send assignments
-AB -> D : Send valid position assignment
-
-Driver -> C : Request automatic control resumption
-C -> Vehicle : Check activation conditions
-Vehicle --> C : Activation conditions satisfied
-C -> Vehicle : Activate automatic control
-
-C -> AB : Initiate coordinated merge
-C -> D : Start rear-group positioning
-
-par Truck C positioning
-  C -> Vehicle : Adjust distance relative to B
-else Truck D following
-  D -> Vehicle : Maintain safe distance to C
+loop During temporary separation
+  Vehicle -> C : Report current forward observation
+  C -> C : Assess safety and data validity
+  C -> D : VehicleUpdate (periodic UDP broadcast)
 end
 
-Vehicle --> C : Following conditions satisfied
+Vehicle -> C : Report intervening vehicle has left
+C -> C : Verify B is the actual predecessor
+C -> C : Check safe gap and relative motion
+C -> C : Validate fresh required motion data
 
-C -> AB : Confirm restored A-B-C-D formation
-C -> D : Confirm restored truck order
-C -> Driver : Notify merge completion
+Driver -> C : Request automatic control resumption
+C -> C : Check local CACC activation conditions
+
+group Successful CACC activation [all conditions satisfied]
+  C -> Vehicle : Activate CACC
+  Vehicle --> C : Confirm automatic control active
+end
+
+par Truck C restored following
+  C -> Vehicle : Maintain safe following behind B
+else Truck D following
+  D -> D : Maintain safe gap behind C
+end
+
+Vehicle --> C : Report stable following conditions
+C -> C : Set forward relationship = assigned predecessor
+C -> D : VehicleUpdate (normal UDP broadcast)
+C -> Driver : Notify restored formation
+
+note over C,AB
+Original A-B-C-D formation restored.
+No merge authorization, new membership record,
+or role assignment is required.
+end note
 
 @enduml
