@@ -25,9 +25,9 @@ The documentation is under development and will be refined as the project progre
 | Document | Description |
 |---|---|
 | [ProjectReport.md](docs/ProjectReport.md) | Project report covering inter-truck communication data, communication and vehicle behaviour state machines, and the control activity diagram. |
-| [SystemRequirements.md](docs/SystemRequirements.md) | EARS-formatted on-board requirements for platoon membership and organization, communication, follower gap and cut-in response, driver handover, and minimal-risk stopping. |
+| [system-requirements.md](docs/requirements/system-requirements.md) | On-board system requirements in EARS format. |
 | [TPA_Architecture.md](docs/TPA_Architecture.md) | Proposed subsystem architecture and C++ class structure, including component responsibilities, interfaces, and local control and safety responsibilities. |
-| [system-scope-and-roles.md](docs/system-scope-and-roles.md) | System purpose, boundaries, responsibilities, external interactions, stakeholders, and actors. |
-| [use-cases.md](docs/use-cases.md) | Use case descriptions covering actors, preconditions, main flows, alternative flows, outcomes, and open issues. |
+| [system-scope-and-roles.md](docs/requirements/system-scope-and-roles.md) | System purpose, boundaries, responsibilities, external interactions, stakeholders, and actors. |
+| [use-cases.md](docs/use_cases/use-cases.md) | Overview of the ten use cases with links to individual descriptions. |
 | [glossary.md](docs/glossary.md) | Shared definitions of project terminology to support consistent use across the documentation. |
 | [usefulinfo.md](docs/usefulinfo.md) | Reference materials, research publications, industry examples, and resources on truck platooning and modelling. |
