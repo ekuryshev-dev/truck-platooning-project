@@ -1,0 +1,90 @@
+@startuml
+title Sequence Diagram: UC-05a - Recover from Communication Loss (Forward Link)
+
+' --- Participants (Analysis Architecture Blocks & Actors) ---
+actor ImmediatePredecessor as Predecessor
+participant V2XCommunicationService as V2X <<subsystem>>
+participant SafetySupervisor as Safety <<subsystem>>
+participant LocalPerception as Radar <<subsystem>>
+participant ActuatorController as Actuators <<subsystem>>
+participant DriverInterface as HMI <<subsystem>>
+actor Driver
+actor ImmediateFollower as Follower
+
+' --- Precondition ---
+note over Predecessor, Follower
+  Precondition: Active follower in UC-02 (CACC at h_CACC),
+  forward_link_status = Healthy, valid local roster
+end note
+
+' --- 1. Trigger (from UC-02) & Degradation ---
+Predecessor -x V2X : [Periodic Telemetry Interrupted]
+[-> V2X : Trigger: predecessor data_age > T_DEGRADED\n(raised by UC-02 link monitoring)
+V2X -> V2X : Set forward_link_status = Degraded,\nstart T_V2V_TIMEOUT, recovery_cnt = 0
+V2X -> Safety : Link Status: forward_link_status = Degraded
+
+' --- 2. Safety Fallback & Driver Warning ---
+Safety -> Radar : Read local distance to vehicle ahead
+Radar --> Safety : Valid local distance data
+Safety -> Actuators : Switch to ACC fallback\n(smooth deceleration toward h_ACC)
+Actuators --> Safety : ACC fallback active
+
+Safety -> HMI : Warn: "Be prepared for possible manual driving"
+HMI -> Driver : [Visual / Audio Warning]
+
+' --- 3. Recovery vs. Timeout ---
+alt Forward Link Restored Before T_V2V_TIMEOUT (Basic Course)
+
+    loop Until recovery_cnt == N_RECOVERY
+        Predecessor -> V2X : Periodic Telemetry (Broadcast)
+        V2X -> V2X : Validate protocol & freshness,\nincrement recovery_cnt
+        note right of V2X
+          Reset recovery_cnt = 0
+          if a packet is missed or invalid (A2)
+        end note
+    end
+
+    V2X -> V2X : Set forward_link_status = Healthy,\nstop T_V2V_TIMEOUT
+    V2X -> Safety : Link Status: forward_link_status = Healthy
+    Safety -> HMI : Notify: "Connection OK"
+    HMI -> Driver : [Visual / Audio Update]
+    Safety -> Safety : Return control to UC-02\n[automatic following permitted]
+    note right of Safety
+      UC-02 re-evaluates peer data sufficiency
+      and resumes CACC (h_CACC) if available
+    end note
+
+else T_V2V_TIMEOUT Expired Without Recovery (Alternative A3)
+
+    V2X -> V2X : T_V2V_TIMEOUT Expired\nSet forward_link_status = Lost
+    V2X -> Safety : Link Status: forward_link_status = Lost
+
+    par Immediate Safety Handover
+        Safety -> Actuators : Maintain temporary local ACC control (h_ACC)
+        Safety -> HMI : Invoke UC-12: Transfer Vehicle Control to Driver
+        HMI -> Driver : [Takeover Request (UC-12)]
+        note over Safety, Driver
+          UC-05 returns [automatic following not permitted] to UC-02.
+          Driver takeover confirmation and escalation to UC-13 (MRM)
+          are handled inside UC-12.
+        end note
+    else P2P Roster Update (Non-Blocking)
+        V2X -> V2X : Remove predecessor & preceding trucks\nfrom local roster
+        alt Trailing members remain in local roster (Sub-Platoon Split)
+            V2X -> V2X : Update own position = 0
+            V2X -> Follower : MembershipChange (leave: unreachable predecessors)
+            Follower --> V2X : ACK
+        else No other reachable members remain (Isolated Truck)
+            V2X -> V2X : End platoon participation (Standalone)
+        end
+    end
+
+end
+
+note over V2X, Driver
+  Interrupting events during recovery (A4 collision risk, A5 driver override,
+  A6 cut-in, A7 invalid local distance data) cancel monitoring and T_V2V_TIMEOUT
+  and hand over immediately as detailed in Activity Diagram UC-05a.
+end note
+
+@enduml

@@ -1,0 +1,27 @@
+@startuml
+title Activity Diagram: UC-05 - Recover from Communication Loss (Overview)
+
+start
+:Immediate neighbour periodic telemetry timeout
+(data_age > T_DEGRADED);
+
+if (Affected immediate neighbour link?) then (Immediate predecessor (forward_link_status))
+  :<<callBehavior>>
+  Handle Forward Link Loss
+  (See Activity Diagram: UC-05a);
+else (Immediate follower (rear_link_status))
+  :<<callBehavior>>
+  Handle Rear Link Loss (A1)
+  (See Activity Diagram: UC-05b);
+endif
+
+note right
+  Forward and rear links are monitored independently.
+  If both links degrade (simultaneously or at different times), 
+  UC-05a and UC-05b execute concurrently as separate instances.
+  - First truck (position = 0): only UC-05b applies.
+  - Tail truck: only UC-05a applies.
+end note
+
+stop
+@enduml

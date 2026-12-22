@@ -181,28 +181,8 @@ Detailed procedures for planned departure, control handover, fault handling, MRM
 
 ---
 <a id="UC-05"></a>
-## UC-05: Recover from Communication Loss
 
->Notes from the online meeting.
-> 4.1. On-board system lost connection with platoon
->	- The trucks (Lead)A-B-C are together in a platoon.
->    - On-board system lost connection to other platoon trucks
->    - Trying to reconnect - ACC scenario - Inform driver "Be prepared for possible manual driving"
->    - Successful - Follow in a Platoon - Inform driver "Connection ok"
->    - Unsuccessful - Standalone mode - Manual driving
->
-> 4.2. Platoon lost connection with some thuck
->	- The trucks (Lead)A-B-C are together in a platoon.
->    - On-board system lost connection to one some truck in front of mine
->    - Subplatooning use case
->
-><-<-<-<-<-<-<-<-<-<-<-<
->
->A - B - C - D* - E - F<br>
->A* - B - C - D - E - F<br>
->A - B* - C - D - E - F<br>
->A - B - C - D - E - *F<br>
->A - B - C - D - *E - F<br>
+## UC-05: Recover from Communication Loss
 
 ### Overview
 
@@ -210,25 +190,89 @@ Detailed procedures for planned departure, control handover, fault handling, MRM
 |---|---|
 | ID | UC-05 |
 | Name | Recover from Communication Loss |
-| Primary actor | _ |
-| Supporting actors | _ |
-| Goal | To recover required communication without unnecessary loss of platoon membership, while maintaining appropriate distance control during the interruption and providing a defined outcome if recovery fails. |
-| Preconditions | _ |
-| Trigger | _ |
-| Successful outcome | _ |
-| Unsuccessful outcome | _ |
+| Primary actor | Driver of the affected truck. |
+| Supporting actors | Immediate platoon neighbours (predecessor and/or follower on-board systems); vehicle systems providing local measurements and executing control commands. |
+| Goal | To keep the truck safely controlled and the driver informed during a loss of periodic V2V communication with an immediate neighbour, recover cooperative operation if the link stabilizes within the timeout, or cleanly update the local platoon roster and hand over control if the link is permanently lost. |
+| Preconditions | The truck is a member of an active platoon with a valid `local roster` (`vehicle_id`, `position`, `status`, `ip_address`) and synchronised clocks. Each truck independently tracks `forward_link_status` (link to its immediate predecessor, if `position > 0`) and `rear_link_status` (link to its immediate follower, if it is not the tail). The affected link status is `Healthy`. If the affected link is the forward link, automatic platoon-following mode (`UC-02`) is active and local distance data to the vehicle ahead are available and valid. |
+| Trigger | The on-board system detects that no protocol-valid, fresh periodic V2V telemetry message has been received within `T_DEGRADED` from the immediate predecessor (`forward_link_status`, raised by `UC-02` link monitoring) or from the immediate follower (`rear_link_status`, see A1). |
+| Successful outcome | `N_RECOVERY` consecutive protocol-valid and fresh periodic telemetry messages are received from the affected neighbour before `T_V2V_TIMEOUT` expires. The affected link status returns to `Healthy`, the driver is informed (for forward recovery), platoon membership remains unchanged, and control returns to `UC-02` (`[automatic following permitted]`), which re-evaluates peer data sufficiency for CACC. |
+| Unsuccessful outcome | Communication is not restored before `T_V2V_TIMEOUT` expires (or recovery becomes impossible). The affected link status is set to `Lost`, unreachable platoon members are removed from the `local roster`, and a `MembershipChange (leave)` message is propagated hop-by-hop to the remaining reachable neighbour (or the truck transitions to `Standalone` if isolated). For a lost forward link, cooperative following ends and vehicle control is handed over to the driver via `UC-12` (which handles takeover confirmation and escalation to `UC-13` MRM if needed). |
 
-### Basic Course
+### Parameters
 
-1. _
-2. _
+| Parameter | Value | Meaning |
+|---|---|---|
+| `T_DEGRADED` | | Maximum periodic telemetry message age from an immediate neighbour before that link is considered `Degraded`. |
+| `T_V2V_TIMEOUT` | | Maximum time a link remains `Degraded` before it is declared `Lost` and membership removal is triggered. |
+| `N_RECOVERY` | | Consecutive fresh and protocol-valid periodic telemetry messages required to restore a link to `Healthy`. |
+| `h_CACC` | | Cooperative time gap. |
+| `h_ACC` | | Standalone safe time gap used during local-sensor ACC fallback. |
+
+**Scope & P2P Notes:**
+* **Telemetry vs. Membership Messages:** Although periodic telemetry is broadcast to all trucks within direct radio range, `T_DEGRADED` and `N_RECOVERY` only evaluate periodic telemetry filtered by the immediate predecessor's or immediate follower's `vehicle_id`. Asynchronous `MembershipChange` messages are exchanged hop-by-hop with FIFO queues and per-hop ACKs and do not drive link-health timeouts.
+* **Protocol Validity vs. Control Sufficiency:** *Protocol-valid* means accepted by message validation (schema, sender and platoon identity, integrity, sequence, freshness). `UC-05` evaluates link health only; checking whether message content is sufficient for CACC belongs to `UC-02`.
+* **Per-Link Independence:** Each truck monitors its immediate forward and rear links independently. The first truck (`position = 0`) has no `forward_link_status` (only A1 applies); the tail truck has no `rear_link_status`. If both links degrade (simultaneously or at different times), `UC-05a` and `UC-05b` execute concurrently. A bidirectional break between trucks `X` (ahead) and `Y` (behind) triggers A1 (`UC-05b`) on `X` and the Basic Course (`UC-05a`) on `Y` in parallel.
+
+### Basic Course (Forward Recovery)
+
+1. The on-board system detects that no protocol-valid, fresh periodic V2V telemetry message has been received from the immediate predecessor within `T_DEGRADED`.
+2. The on-board system sets `forward_link_status` to `Degraded`, stops using the predecessor's motion intent as a control input, starts the `T_V2V_TIMEOUT` timer, and sets `recovery_cnt` to `0`.
+3. The on-board system switches longitudinal control to local-sensor operation (ACC fallback) and commands a smooth deceleration to progressively increase the time gap from `h_CACC` toward `h_ACC`.
+4. The on-board system displays the degraded forward link state and warns the driver: *"Be prepared for possible manual driving"*.
+5. The on-board system evaluates each incoming periodic telemetry message from the immediate predecessor. If a fresh and protocol-valid message is received, it increments `recovery_cnt` (otherwise see A2). This repeats until `recovery_cnt` reaches `N_RECOVERY`.
+6. `recovery_cnt` reaches `N_RECOVERY` before `T_V2V_TIMEOUT` expires. The on-board system sets `forward_link_status` to `Healthy` and stops `T_V2V_TIMEOUT`.
+7. The on-board system notifies the driver: *"Connection OK"*.
+8. The on-board system returns control to `UC-02` (`[automatic following permitted]`) without changing platoon membership. `UC-02` re-evaluates whether peer data content is sufficient to resume CACC (`h_CACC`). The use case ends.
 
 ### Alternative Courses
 
 | ID | Reference | Condition | Response and outcome |
 |---|---|---|---|
-| A1 | _ | _ | _ |
+| A1 | Trigger / Step 1 | The link with the immediate follower exceeds `T_DEGRADED` (`UC-05b`). (For the first truck at `position = 0`, only A1 applies; if both links fail simultaneously, Basic Course and A1 execute in parallel.) | The on-board system sets `rear_link_status` to `Degraded`, starts `T_V2V_TIMEOUT`, initializes `rear_recovery_cnt = 0`, and keeps longitudinal motion control (`UC-02` or manual driving) unchanged. If `N_RECOVERY` consecutive valid periodic messages arrive from the follower before timeout, `rear_link_status` returns to `Healthy` and the use case ends. If `T_V2V_TIMEOUT` expires, the system sets `rear_link_status` to `Lost`, warns the driver (*"Lost follower"*), removes the follower and any unreachable trailing trucks from its `local roster`, and propagates `MembershipChange (leave, reason: Loss of contact)` to its immediate predecessor (if any). If no reachable members remain in the roster, the truck transitions to `Standalone`. The use case ends. |
+| A2 | Step 5 | A periodic message from the immediate predecessor is missed, stale, or fails protocol validation before `N_RECOVERY` is reached. | The on-board system resets `recovery_cnt` to `0`, keeps `forward_link_status` as `Degraded`, continues opening or maintaining the safe gap `h_ACC`, and returns to Step 5 while `T_V2V_TIMEOUT` is running. |
+| A3 | Step 5 | `T_V2V_TIMEOUT` expires without stable forward recovery. | The on-board system sets `forward_link_status` to `Lost`, ends cooperative following with the predecessor, and keeps temporary local sensor-based ACC control. Even if a farther truck ahead remains within radio range, cooperative following cannot bridge over the physically present predecessor. The system removes the predecessor and all preceding trucks from its `local roster`. If trailing members remain in the roster, this truck becomes `position = 0` of the resulting sub-platoon and propagates `MembershipChange (leave, reason: Loss of contact)` to its immediate follower; if no other members remain, it transitions to `Standalone`. Finally, the system invokes `UC-12` (Transfer Vehicle Control to the Driver) and returns `[automatic following not permitted]` to `UC-02`. Driver takeover confirmation and escalation to `UC-13` (MRM) are handled within `UC-12`. The use case ends. |
+| A4 | Step 2 until the end | A critical collision risk is detected by local sensors. | The on-board system interrupts the gap-opening manoeuvre and hands over to `UC-09` (Perform Coordinated Emergency Braking). The use case ends. |
+| A5 | Step 2 until the end | The driver intervenes on steering, throttle, or brake. | The on-board system recognises the manual override and hands over to `UC-07` (Take Over Vehicle Control). The use case ends. |
+| A6 | Step 2 until the end | A non-platoon vehicle is detected cutting into the gap ahead. | The on-board system hands over to `UC-04` (Handle a Vehicle Cut-in). The use case ends. |
+| A7 | Step 3 until the end | Local distance data to the vehicle ahead become unavailable or invalid. | ACC fallback is not possible. The on-board system stops waiting for recovery, updates the `local roster` and propagates `MembershipChange (leave)` as in A3, and immediately invokes `UC-12`. (Invalid local data without communication loss is covered by `UC-06`.) The use case ends. |
+
+*(Note: Receiving a verified `REJECTED / UNKNOWN_MEMBER` response to a `MembershipChange` triggers immediate separation from that group without waiting for `T_V2V_TIMEOUT`, as defined in the P2P membership protocol; regaining radio contact later does not automatically reunite separated sub-platoons, which must rejoin one truck at a time via `UC-01`.)*
 
 ### Open Issues
+
+| ID | Issue |
+|---|---|
+| O1 | Define the exact deceleration and jerk limits (e.g., $\le 1.5\text{ m/s}^2$) during Step 3 so that opening the gap from `h_CACC` to `h_ACC` does not trigger unnecessary emergency braking in trailing trucks. |
+| O2 | At highway speeds, opening the gap from `h_CACC` to `h_ACC` may take longer than `T_V2V_TIMEOUT`. Define whether gap opening continues during `UC-12` until driver takeover is completed, and what target gap applies. |
+| O3 | Finalise the V2V periodic broadcast rate, freshness limit, and exact protocol validation rules (authentication, integrity, sequence handling) in relation to `T_DEGRADED`. |
+| O4 | Define post-recovery hysteresis if `forward_link_status` degrades again immediately after returning to `UC-02` in Step 8. |
+| O5 | Define detection and cleanup for asymmetric (one-way) link failure (e.g., truck `D` stops hearing `C` and splits off, while `C` still receives `D`'s broadcasts)—such as including the current predecessor ID in periodic telemetry or relying on `UNKNOWN_MEMBER`. |
+| O6 | Align the P2P membership protocol with physical safety for an isolated middle truck (`A — B × C × D — E`): confirm that `D` never bridges CACC directly to `B` while `C` remains physically in the lane between them. |
+
+### Activity Diagrams
+
+The behavioral flow is structured hierarchically: the **Overview** dispatches each immediate-neighbour link timeout to an independent sub-activity (`UC-05a` for the forward link and `UC-05b` for the rear link). Because both links are monitored independently, `UC-05a` and `UC-05b` can execute concurrently.
+
+#### Overview (Link Dispatch)
+
+![Activity Diagram: UC-05 - Overview](./UseCaseDiagrams/UC-005_RecoverFromCommunicationLoss.png)
+
+#### UC-05a: Forward Link Loss (Basic Course & A2–A7)
+
+Covers loss of periodic telemetry from the immediate predecessor, ACC fallback, recovery monitoring (`N_RECOVERY`), safety/override interrupts, `local roster` updates, and handover to `UC-12`.
+
+![Activity Diagram: UC-05a - Forward Link Loss](./UseCaseDiagrams/UC-005a_RecoverFromCommunicationLoss.png)
+
+#### UC-05b: Rear Link Loss (Alternative A1)
+
+Covers loss of periodic telemetry from the immediate follower, recovery monitoring, driver warning (*"Lost follower"*), and `MembershipChange (leave)` propagation without changing longitudinal control.
+
+![Activity Diagram: UC-05b - Rear Link Loss](./UseCaseDiagrams/UC-005b_RecoverFromCommunicationLoss.png)
+
+### Sequence Diagram
+
+Interaction view corresponding to **UC-05a (Forward Link Loss)**, detailing message exchange across on-board subsystems (`V2XCommunicationService`, `SafetySupervisor`, `LocalPerception`, `ActuatorController`, `DriverInterface`) and immediate neighbours during both recovery (Basic Course) and timeout-induced separation (A3).
+
+![Sequence Diagram: UC-05a - Forward Link Loss (Subsystem Level)](./img/UC-005-SequenceDiagram.png)
 
 ---

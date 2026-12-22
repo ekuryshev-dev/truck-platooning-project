@@ -1,0 +1,97 @@
+@startuml
+title Activity Diagram: UC-05a - Recover from Communication Loss (Forward Link)
+
+' --- Swimlanes, declared first to fix their left-to-right order ---
+|V2XCommunicationService|
+|SafetySupervisor|
+|DriverInterface|
+
+|V2XCommunicationService|
+start
+:Trigger received from UC-02
+(predecessor data_age > T_DEGRADED);
+:Set forward_link_status = Degraded,
+start T_V2V_TIMEOUT timer,
+and initialize recovery_cnt = 0;
+
+fork
+  partition "Forward Link Recovery Monitoring" {
+    repeat :Listen for periodic broadcast telemetry\nfrom immediate predecessor;
+      if (Protocol-valid and fresh message received?) then (Yes)
+        :Increment recovery_cnt++;
+        if (recovery_cnt >= N_RECOVERY?) then (Yes)
+          :Set forward_link_status = Healthy
+          and stop T_V2V_TIMEOUT timer;
+          break
+        else (No)
+        endif
+      else (No)
+        :Reset recovery_cnt = 0;
+      endif
+    repeat while (T_V2V_TIMEOUT not expired\nand no interrupting event?) is (Yes) not (No)
+  }
+fork again
+  |SafetySupervisor|
+  partition "Local Safety and Interrupt Supervision" {
+    :Switch longitudinal control to ACC fallback
+    and command smooth deceleration toward h_ACC;
+    |DriverInterface|
+    :Warn "Be prepared for possible manual driving";
+    |SafetySupervisor|
+    while (forward_link_status == Degraded\nand T_V2V_TIMEOUT not expired?) is (Yes)
+      if (Interrupting event detected?\n(A4 collision / A5 override / A6 cut-in / A7 invalid radar)) then (Yes)
+        :Abort recovery monitoring and stop T_V2V_TIMEOUT;
+        break
+      else (No)
+      endif
+    endwhile (No)
+  }
+end fork
+
+|SafetySupervisor|
+switch (Recovery window outcome?)
+case ( Timeout (A3) or\nInvalid radar (A7) )
+  |V2XCommunicationService|
+  :Set forward_link_status = Lost;
+  fork
+    |V2XCommunicationService|
+    :Remove immediate predecessor and all
+    preceding trucks from local roster;
+    if (Trailing members remain in local roster?) then (Yes)
+      :Update own position to 0 (sub-platoon front);
+      :Send MembershipChange (leave: unreachable predecessors)
+      to immediate follower (hop-by-hop with ACK);
+    else (No)
+      :End platoon participation
+      (transition to Standalone);
+    endif
+  fork again
+    |SafetySupervisor|
+    :Invoke UC-12: Transfer Vehicle Control to the Driver;
+    note right
+      A3: ACC continues during handover.
+      A7: ACC unavailable (immediate handover).
+      Takeover & UC-13 (MRM) are inside UC-12.
+    end note
+    :Return [automatic following not permitted] to UC-02;
+  end fork
+  stop
+case ( External interrupt\n(A4 / A5 / A6) )
+  :Hand over to UC-09 (collision),
+  UC-07 (override), or UC-04 (cut-in);
+  :Return [automatic following not permitted] to UC-02;
+  stop
+case ( Link restored\n(Healthy) )
+  |DriverInterface|
+  :Notify "Connection OK";
+  |SafetySupervisor|
+  :Return control to UC-02
+  [automatic following permitted];
+  note right
+    UC-05 confirms link health only.
+    UC-02 re-evaluates peer data sufficiency
+    and resumes CACC (h_CACC) if available.
+  end note
+  stop
+endswitch
+@enduml

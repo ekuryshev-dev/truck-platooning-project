@@ -1,0 +1,54 @@
+@startuml
+title Activity Diagram: UC-05b - Recover from Communication Loss (Rear Link / A1)
+
+|V2XCommunicationService|
+|SafetySupervisor|
+|DriverInterface|
+
+|V2XCommunicationService|
+start
+:Rear V2V communication loss detected
+(follower data_age > T_DEGRADED);
+:Set rear_link_status = Degraded,
+start T_V2V_TIMEOUT timer,
+and initialize rear_recovery_cnt = 0;
+
+|SafetySupervisor|
+:Keep current longitudinal motion control unchanged
+(UC-02 or manual driving continues);
+
+|V2XCommunicationService|
+repeat :Listen for periodic broadcast telemetry\nfrom immediate follower;
+  if (Protocol-valid and fresh message received?) then (Yes)
+    :Increment rear_recovery_cnt++;
+    if (rear_recovery_cnt >= N_RECOVERY?) then (Yes)
+      :Set rear_link_status = Healthy
+      and stop T_V2V_TIMEOUT timer;
+      stop
+    else (No)
+    endif
+  else (No)
+    :Reset rear_recovery_cnt = 0;
+  endif
+repeat while (T_V2V_TIMEOUT not expired?) is (Yes) not (No)
+
+:Set rear_link_status = Lost;
+|DriverInterface|
+:Warn driver: "Lost follower";
+
+|V2XCommunicationService|
+:Check latest verified telemetry from trucks
+farther back in local roster;
+:Remove immediate follower and any unreachable
+trailing trucks from local roster;
+
+if (Other reachable members remain in local roster?) then (Yes)
+  :Send MembershipChange (leave: unreachable followers)
+  to immediate predecessor (hop-by-hop with ACK);
+else (No)
+  :End platoon participation
+  (transition to Standalone);
+endif
+
+stop
+@enduml
