@@ -1,111 +1,80 @@
 # On-board State Machines
 
-These four local state machines run concurrently. Membership does not activate CACC or LFA; an aggregate connection does not establish that a specific control input is usable. Transition names below reproduce the current Rhapsody images.
+These three state machines run concurrently and describe different aspects of the truck’s behaviour. They are initialised when the on-board system starts and terminate when it shuts down. Platoon membership alone does not activate CACC or LFA.
 
 ## Contents
 
 - [Longitudinal Control Mode State Machine](#longitudinal-control-mode-state-machine)
 - [Lateral Control Mode State Machine](#lateral-control-mode-state-machine)
-- [Communication State Machine](#communication-state-machine)
 - [Membership State Machine](#membership-state-machine)
 
 ## Longitudinal Control Mode State Machine
 
-This machine selects who controls longitudinal motion. ACC requires suitable local inputs; CACC also requires usable cooperative data and confirmed membership. A driver request starts ACC or CACC only when the requested mode is ready. `LoRestoreCACC` is reserved for stable recovery after temporary CACC-to-ACC fallback without actual takeover; ordinary ACC-to-CACC entry uses `LoRequestCACC`. A request for the driver to resume longitudinal control immediately enters LoMRM. LoMRM requests takeover and applies the risk-reduction strategy supported by the situation and available capabilities until actual takeover. The strategy is unspecified here and is not limited to gentle deceleration or stopping.
+This machine selects who controls longitudinal motion. In Manual mode, the driver controls the truck’s longitudinal motion using the accelerator and brake pedals. ACC requires valid local sensor measurements, while CACC additionally requires valid cooperative data and confirmed platoon membership. When the driver requests ACC or CACC, the system checks whether the requested mode is ready and activates it if all required conditions are met. Whenever the system requires the driver to resume longitudinal control, it immediately enters LoMRM. In this mode, the system requests the driver to resume manual longitudinal control and applies a risk-reduction strategy appropriate to the situation and available capabilities until the driver actually resumes control. The strategy is not limited to gentle deceleration or stopping.
 
 | State | Definition |
 |---|---|
 | Manual | The driver controls longitudinal motion. |
-| ACC | The system controls longitudinal motion using suitable local measurements. |
-| CACC | The system controls longitudinal motion using suitable local measurements and usable cooperative data. |
-| LoMRM (Longitudinal Minimum Risk Manoeuvre) | The system requests longitudinal takeover and performs the applicable response until actual takeover. |
+| ACC (Adaptive Cruise Control) | The system controls longitudinal motion using valid measurements from the required local sensors. |
+| CACC (Cooperative Adaptive Cruise Control) | The system controls longitudinal motion using valid measurements from the required local sensors and valid cooperative data received from other platoon members. |
+| LoMRM (Longitudinal Minimum Risk Manoeuvre) | The system controls longitudinal motion using a risk-reduction strategy appropriate to the situation and available capabilities until the driver resumes manual longitudinal control. |
 
 ![Longitudinal Control Mode State Machine](diagrams/LongitudinalControlModeSM.jpg)
 
 | From | To | Rhapsody transition | Intended trigger / guard / effect |
 |---|---|---|---|
-| Initial | Manual | initial | Initialise this machine in Manual. |
-| Manual | ACC | `LoStartACC` | Driver requests ACC and ACC is ready. |
-| Manual | CACC | `LoStartCACC` | Driver requests CACC and membership and CACC readiness hold. |
-| ACC | Manual | `LoACCTakeover` | Actual longitudinal takeover. |
-| CACC | Manual | `LoCACCTakeover` | Actual longitudinal takeover. |
-| ACC | CACC | `LoRequestCACC` | Driver requests CACC and membership and CACC readiness hold. |
-| ACC | CACC | `LoRestoreCACC` | Stable cooperative readiness returns after temporary fallback, without actual takeover. |
-| CACC | ACC | `LoCACCDegrade` | Cooperative control is unavailable, ACC remains usable, and takeover is not requested. |
-| ACC | LoMRM | `LoACCFallback` | ACC cannot continue or longitudinal takeover is requested; enter LoMRM immediately. |
-| CACC | LoMRM | `LoCACCFallback` | Neither CACC nor ACC can continue, or longitudinal takeover is requested; enter LoMRM immediately. |
-| LoMRM | Manual | `LoMRMTakeover` | Actual longitudinal takeover, not a request or timer expiry. |
+| Initial | Manual | initial | The on-board system starts with manual longitudinal control. |
+| Manual | ACC | `LoStartACC` | The driver requests ACC activation and all required activation conditions are met. |
+| Manual | CACC | `LoStartCACC` | The driver requests CACC activation and all required activation conditions are met. |
+| ACC | Manual | `LoACCTakeover` | The driver resumes longitudinal control. |
+| CACC | Manual | `LoCACCTakeover` | The driver resumes longitudinal control. |
+| ACC | CACC | `LoRequestCACC` | The driver requests CACC activation and all required activation conditions are met. |
+| ACC | CACC | `LoRestoreCACC` | Following a temporary fallback to ACC, the system automatically restores CACC once all required activation conditions are met for a sustained period, without requiring a driver request. |
+| CACC | ACC | `LoCACCDegrade` | The conditions required for CACC operation are no longer met, while the conditions required for ACC operation remain satisfied. |
+| ACC | LoMRM | `LoACCFallback` | The conditions required for ACC operation are no longer met. |
+| CACC | LoMRM | `LoCACCFallback` | Neither CACC nor ACC can operate under the current conditions. |
+| LoMRM | Manual | `LoMRMTakeover` | The driver resumes longitudinal control. |
 
 ## Lateral Control Mode State Machine
 
-This machine selects who controls steering, independently of longitudinal ACC/CACC. LFA starts only after a driver request and a readiness check. If normal LFA cannot continue or the system requests the driver to resume steering, it immediately enters LaMRM. LaMRM requests takeover and applies the risk-reduction strategy supported by the situation and available capabilities until actual steering takeover. That strategy is unspecified here and is not necessarily a stop.
+This machine selects who controls lateral motion. In Manual mode, the driver controls the truck’s lateral motion using the steering wheel. LFA requires valid local sensor measurements to determine the steering commands. LFA starts only after a driver request and a readiness check. When the conditions required for LFA operation are no longer met, the system immediately enters LaMRM. In this mode, the system requests the driver to resume manual lateral control and applies a risk-reduction strategy appropriate to the situation and available capabilities until the driver actually resumes control. That strategy is not necessarily a stop.
 
 | State | Definition |
 |---|---|
-| Manual | The driver controls steering. |
-| LFA (Lane Following Assist) | The system provides lateral control using suitable inputs. |
-| LaMRM (Lateral Minimum Risk Manoeuvre) | The system requests steering takeover and performs the applicable response until actual takeover. |
+| Manual | The driver controls lateral motion. |
+| LFA (Lane Following Assist) | The system controls lateral motion using valid measurements from the required local sensors. |
+| LaMRM (Lateral Minimum Risk Manoeuvre) | The system controls lateral motion using a risk-reduction strategy appropriate to the situation and available capabilities until the driver resumes manual lateral control. |
 
 ![Lateral Control Mode State Machine](diagrams/LateralControlModeSM.jpg)
 
 | From | To | Rhapsody transition | Intended trigger / guard / effect |
 |---|---|---|---|
-| Initial | Manual | initial | Initialise this machine in Manual. |
-| Manual | LFA | `LaStartLFA` | Driver requests LFA and lateral control is ready. |
-| LFA | Manual | `LaLFATakeover` | Actual steering takeover. |
-| LFA | LaMRM | `LaLFAFallback` | LFA cannot continue or steering takeover is requested; enter LaMRM immediately. |
-| LaMRM | Manual | `LaMRMTakeover` | Actual steering takeover, not a request or timer expiry. |
-
-## Communication State Machine
-
-This machine represents the aggregate local V2V service, not each peer link. Disconnected means no connection attempt is active; Connecting means attempts or recovery are enabled with no usable authorised peer contact; Connected means at least one such contact is usable. Losing one peer does not change Connected while another usable contact remains. Connected does not guarantee fresh predecessor data or CACC readiness.
-
-| State | Definition |
-|---|---|
-| Disconnected | The local V2V service is not attempting peer connection. |
-| Connecting | Peer establishment or recovery is enabled, without usable authorised peer contact. |
-| Connected | At least one authorised platoon peer contact is usable; others may be unavailable. |
-
-![Communication State Machine](diagrams/CommunicationSM.jpg)
-
-| From | To | Rhapsody transition | Intended trigger / guard / effect |
-|---|---|---|---|
-| Initial | Disconnected | initial | Initialise this machine in Disconnected. |
-| Disconnected | Connecting | `ComConnect` | Connection requested and the service can attempt peer establishment. |
-| Connecting | Connected | `ComPeerReady` | First usable authorised peer contact is established. |
-| Connecting | Disconnected | `ComAttemptsEnd` | Connection attempts are exhausted. |
-| Connecting | Disconnected | `ComCancel` | Attempt is cancelled. |
-| Connecting | Disconnected | `ComSAEFail` | Authentication or provisioning failure prevents further attempts. |
-| Connecting | Disconnected | `ComStartFault` | Local fault prevents further attempts. |
-| Connected | Connecting | `ComPeerLost` | Last usable peer contact is lost and recovery remains possible. |
-| Connected | Disconnected | `ComDisconnect` | Service is deliberately disconnected. |
-| Connected | Disconnected | `ComShutdown` | Service shuts down. |
-| Connected | Disconnected | `ComActiveFault` | Local fault prevents continued contact or recovery. |
+| Initial | Manual | initial | The on-board system starts with manual lateral control. |
+| Manual | LFA | `LaStartLFA` | The driver requests LFA activation and all required activation conditions are met. |
+| LFA | Manual | `LaLFATakeover` | The driver resumes lateral control. |
+| LFA | LaMRM | `LaLFAFallback` | The conditions required for LFA operation are no longer met. |
+| LaMRM | Manual | `LaMRMTakeover` | The driver resumes lateral control. |
 
 ## Membership State Machine
 
-This machine tracks this truck's local participation independently of control and connection modes. Dispatch authorises a candidate; the current tail commits admission. Creation can initialise a one-truck group without cooperative following. Planned departure enters Leaving; unexpected exit can bypass it. A neighbour may decide to remove an absent member from its local record after an absence threshold and propagate the change.
+This machine represents the truck’s participation in a platoon. Each truck maintains a local membership roster, manages communication with other participants and monitors their availability. Membership decisions are distributed among the participants according to their position in the platoon and the type of membership change. Changes in longitudinal or lateral control modes do not automatically affect platoon membership.
 
 | State | Definition |
 |---|---|
-| Standalone | No confirmed participation or current candidate assignment. |
-| Candidate | Dispatch has assigned and preauthorised participation; admission is not committed. |
-| Member | Local participation is confirmed, regardless of control mode. |
-| Leaving | Participation remains confirmed during a driver-requested departure. |
+| Standalone | The truck operates independently of any platoon. |
+| Candidate | The system establishes communication with other trucks and attempts to join an existing platoon or form a new one. |
+| Member | 	The truck is a platoon member. The system exchanges messages, monitors member availability and maintains the local membership roster. |
+| Leaving | The truck remains a platoon member while the system performs the driver-requested departure procedure. |
 
 ![Membership State Machine](diagrams/MembershipSM.jpg)
 
 | From | To | Rhapsody transition | Intended trigger / guard / effect |
 |---|---|---|---|
-| Initial | Standalone | initial | Initialise this machine in Standalone. |
-| Standalone | Candidate | `MemAssigned` | Dispatch supplies assignment and provisioning. |
-| Candidate | Standalone | `MemRevoked` | Dispatch cancels or revokes the assignment. |
-| Standalone | Member | `MemCreateGroup` | Driver creates the Dispatch-assigned initial group. |
-| Candidate | Member | `MemAdmitted` | Tail commits admission and candidate records confirmation. |
-| Member | Leaving | `MemLeaveRequest` | Driver requests departure; affected neighbours are notified. |
-| Member | Standalone | `MemUnexpectedExit` | Unexpected departure is confirmed locally. |
-| Member | Standalone | `MemRemoved` | This truck learns that its membership was removed. |
-| Member | Standalone | `MemSessionEnd` | Local participation session ends. |
-| Leaving | Standalone | `MemLeaveConfirmed` | Planned departure is confirmed and local participation ends. |
-| Leaving | Standalone | `MemLeavingRemoved` | This truck learns that its membership was removed. |
-| Leaving | Standalone | `MemLeavingEnd` | Local participation session ends. |
+| Initial | Standalone | initial | The on-board system starts in Standalone mode. |
+| Standalone | Candidate | `MemJoinRequest` | The driver requests to join or form a platoon. |
+| Candidate | Standalone | `MemJoinCancelled` | The driver cancels the joining or formation procedure. |
+| Candidate | Standalone | `MemJoinFailed` | The joining or formation procedure fails, is rejected or exceeds the configured timeout. |
+| Candidate | Member | `MemAdmitted` | 	The truck successfully joins an existing platoon or completes the formation of a new platoon. |
+| Member | Leaving | `MemLeaveRequest` | The driver requests to leave the platoon and the system notifies the other members. |
+| Member | Standalone | `MemContactLost` | 	The configured membership timeout expires following loss of contact with all other platoon members. |
+| Leaving | Standalone | `MemLeavingContactLost` | 	The configured departure timeout expires following loss of contact with all other platoon members. |
