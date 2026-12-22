@@ -16,8 +16,6 @@ The requirements in this document follow the EARS specification format.
 
 **TPS-PLT-006 — Platoon merge.** When two active platoons are authorized to merge, the on-board system on each current leader truck or the Dispatch Service shall coordinate a platoon-merge procedure; no participating truck shall apply a changed platoon role or position until its on-board system receives a valid merge assignment, and the resulting platoon shall have exactly one leader truck and a defined order for all participating trucks.
 
-
-
 ### Communications
 
 **TPS-COM-002 — Incoming-message validation.** When an on-board system receives a platoon message, it shall validate the message's schema, sender and platoon identity, sequence, and freshness before making its contents available to platoon coordination or motion-control functions.
@@ -29,6 +27,14 @@ The requirements in this document follow the EARS specification format.
 **TPS-COM-005 — Local safety during link outage.** While a required communication link is unavailable, the on-board system shall continue monitoring local vehicle state and shall not block driver override or local safety functions while attempting communication recovery.
 
 **TPS-COM-006 — Declaring link failure.** While a truck is in a platooning role, if the required communication link is not re-established before the configured retry limit or recovery timeout, its on-board system shall declare the link failed, notify the driver, and initiate the transition-to-manual procedure.
+
+**TPS-COM-007 — Forward link degradation.** When the on-board system detects that no valid V2X message has been received from the immediate predecessor within the degradation threshold, the on-board system shall transition the forward link status to Degraded.
+
+**TPS-COM-008 — Degraded gap expansion.** While the forward V2X link status is Degraded, the on-board system shall command a smooth longitudinal deceleration to progressively increase the inter-vehicle time gap from the cooperative limit to the standalone limit.
+
+**TPS-COM-009 — Communication recovery hysteresis.** While the forward V2X link status is Degraded, when the on-board system receives N_RECOVERY consecutive valid V2X messages from the predecessor, the on-board system shall restore the link status to Healthy and smoothly reduce the gap back to the cooperative limit.
+
+**TPS-COM-010 — Follower loss notification.** When the on-board system detects loss of V2X communication exclusively with the immediate follower, the on-board system shall maintain the current local motion control, issue a follower-loss warning to the driver, and notify the Dispatch Service.
 
 ### Follower gap and cut-in response
 
@@ -51,3 +57,7 @@ The requirements in this document follow the EARS specification format.
 **TPS-DRV-005 — No takeover before timeout.** If the driver reaction interval expires without confirmed driver takeover, the on-board system shall initiate a minimal-risk stop, notify all reachable platoon members, and gradually reduce its truck's speed until that truck reaches a complete stop.
 
 **TPS-DRV-006 — Responding to a platoon stop notification.** When an on-board system receives a valid minimal-risk platoon-stop notification, it shall notify its driver and gradually reduce its truck's speed until that truck reaches a complete stop, unless a more urgent local safety response is required.
+
+**TPS-DRV-007 — Forward link failure timeout.** If the forward V2X link status remains Degraded for more than the recovery timeout, then the on-board system shall set the link status to Lost, notify the Dispatch Service, and initiate the transition-to-manual procedure.
+
+**TPS-DRV-008 — Sub-platoon leadership takeover.** When an intermediate follower truck completes the transition-to-manual procedure due to a forward link failure, its on-board system shall update its role to manual leader and notify the Dispatch Service of the new sub-platoon configuration.
