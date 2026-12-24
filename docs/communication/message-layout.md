@@ -1,408 +1,309 @@
-# Application Message Layout
+# IVCOMM Messages Layout
 
-### Message semantics, exchanges and failure handling: [Inter-Truck Communication Protocol](protocol.md).
+**Protocol Version:** IVCOMM-0x01
 
-<!-- protocol-toc:start -->
-## Contents
+**Document Version:** v1.0
 
-- [1. Encoding conventions](#1-encoding-conventions)
-- [2. Shared two-byte prefix](#2-shared-two-byte-prefix)
-- [3. VehicleUpdate](#3-vehicleupdate)
-  - [Telemetry header — 46 bytes](#telemetry-header--46-bytes)
-  - [Telemetry payload — 69 bytes](#telemetry-payload--69-bytes)
-  - [Membership digest](#membership-digest)
-  - [Bit allocation in the packed status bytes](#bit-allocation-in-the-packed-status-bytes)
-  - [Validity and status interpretation](#validity-and-status-interpretation)
-- [4. PlatoonManagement framing](#4-platoonmanagement-framing)
-  - [Prefix — length before the body](#prefix--length-before-the-body)
-  - [Forwarding wrapper](#forwarding-wrapper)
-  - [Original management header](#original-management-header)
-  - [Operation reference](#operation-reference)
-- [5. Reusable binary structures](#5-reusable-binary-structures)
-  - [RecordRef](#recordref)
-  - [ApprovalEvidence](#approvalevidence)
-  - [Authorisation](#authorisation)
-  - [Record](#record)
-  - [Snapshot](#snapshot)
-- [6. Management subtype data](#6-management-subtype-data)
-  - [JoinRequest — code 1](#joinrequest--code-1)
-  - [JoinResponse — code 2](#joinresponse--code-2)
-  - [MembershipChange — code 3](#membershipchange--code-3)
-  - [MembershipSnapshotRequest — code 4](#membershipsnapshotrequest--code-4)
-  - [MembershipSnapshot — code 5](#membershipsnapshot--code-5)
-  - [OperationRequest — code 6](#operationrequest--code-6)
-  - [OperationReport — code 7](#operationreport--code-7)
-  - [PlatoonNotice — code 8](#platoonnotice--code-8)
-  - [Ack — code 9](#ack--code-9)
-  - [Reason codes](#reason-codes)
-<!-- protocol-toc:end -->
+This document defines the v1 framing, common header, and payload layout for every protocol message subtype. All multibyte numeric fields use big-endian byte order.
 
-## 1. Encoding conventions
+## Message Index
 
-- Offsets and sizes are in bytes; offsets start at zero.
-- Inside a byte, bit 0 is least significant and bit 7 most significant. A bit range a–b stores an unsigned value shifted left by a.
-- Multibyte integers are big-endian; signed acceleration uses two’s complement.
-- Sizes exclude IP/UDP/TCP and external security overhead.
+- **Telemetry**
+  - [VehicleUpdate](#21-vehicleupdate)
+- **Command**
+  - [JoinRequest](#31-joinrequest)
+  - [MembershipSnapshotRequest](#32-membershipsnapshotrequest)
+  - [AddParticipant](#33-addparticipant)
+  - [RemoveParticipant](#34-removeparticipant)
+- **Response**
+  - [JoinResponse](#41-joinresponse)
+  - [MembershipSnapshot](#42-membershipsnapshot)
+  - [Acknowledgement](#43-acknowledgement)
+- **Event**
+  - [CutInNotice](#51-cutinnotice)
+  - [EmergencyBrake](#52-emergencybrake)
+  - [MinimumRiskManeuver](#53-minimumriskmaneuver)
+  - [ManualTakeover](#54-manualtakeover)
 
-Timing and retry parameters are defined in [protocol section 3.4](protocol.md#34-timing-and-retry-parameters).
+## 1. Common Message Header
 
-Reject unknown codes, nonzero reserved bits, arithmetic overflow, truncation and unexplained trailing bytes. Lists have no hidden padding or terminator.
+Every message is carried on the connection-oriented IVCOMM stream. A two-byte big-endian length prefix precedes each message and gives the number of bytes that follow it, including the IVCOMM header and payload but excluding the prefix. The maximum message length after the prefix is 65,535 bytes.
 
-## 2. Shared two-byte prefix
-
-Only the first two bytes are shared; the families do not share an identical full header. Vehicle, platoon and session IDs are unsigned 64-bit values. Vehicle IDs zero and all ones are reserved; all ones denotes a group destination where defined. Origin/session-scoped IDs are not credentials.
-
-Transport follows protocol sections [1.5](protocol.md#15-radio-access-addressing-and-ports) and [1.6](protocol.md#16-dispatch-provisioning-and-network-entry): IEEE 802.11s with SAE and mesh forwarding disabled, IPv4/UDP broadcast to `P_vehicle_update`, and IPv4/TCP neighbour connections to `P_platoon_management`. Dispatch supplies IPv4 addresses and updates their vehicle-ID mappings. IP/MAC addresses, port numbers and the SAE network secret are not application payload fields; the Authorisation structure below carries individual application authorisation evidence, not the shared network password.
-
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `version` | 1; reject unsupported format versions. |
-| 1 | 1 | `message_type` | 0 VehicleUpdate urgent; 1 VehicleUpdate normal; 2 PlatoonManagement. |
-
-| message_type | Meaning | Boundary / transport |
+| Field | Size / encoding | Definition |
 |---|---|---|
-| 0 | VehicleUpdate urgent | 115 application bytes, one UDP datagram. |
-| 1 | VehicleUpdate normal | Identical 115-byte layout, one UDP datagram. |
-| 2 | PlatoonManagement | Read the next four bytes as body_length, then exactly that many body bytes; neighbour TCP. |
+| Frame Length Prefix | 2 bytes; unsigned big-endian | Number of bytes following the prefix, comprising the IVCOMM header and payload. The prefix itself is excluded. Maximum value: 65,535 bytes. |
+| Protocol Version | 1 byte | Current protocol version: `0x01`. |
+| Message Type | 1 byte | `Telemetry` = `0x01`, `Command` = `0x02`, `Response` = `0x03`, `Event` = `0x04`. |
+| Message Subtype | 1 byte | Two-hex-digit subtype code, interpreted together with Message Type. |
+| Sender Vehicle ID | 4 bytes; unsigned 32-bit | Provisioned by the vehicle registry; identifies the truck transmitting this hop. `0x00000000` is reserved as unassigned/invalid. A forwarder sets this to its own ID. |
+| Origin Vehicle ID | 4 bytes; unsigned 32-bit | Identifies the truck that first created the message. It equals Sender Vehicle ID on the original transmission and is preserved by forwarders. `0x00000000` is invalid. |
+| CreatedAt | 8 bytes; unsigned 64-bit | Original message creation time as Unix epoch milliseconds in UTC. The origin sets it; retries and forwarders preserve it. All trucks use synchronized UTC clocks for freshness checks. |
+| Message ID / Telemetry Sequence | 4 bytes; unsigned 32-bit | ID/sequence assigned by the current Sender Vehicle ID for this hop. A forwarder assigns a new value from its own counter; retries on that hop retain it. For `VehicleUpdate`, this is the per-hop telemetry sequence. |
+| Correlation ID | 4 bytes; unsigned 32-bit; responses only | Message ID of the message received from the adjacent sender and being answered on this hop. |
 
-Two semantic families remain. Types 0/1 distinguish urgent/normal telemetry, not separate event payloads. Types 3–255 are invalid in format version 1.
+Each truck maintains separate 32-bit counters: one for `VehicleUpdate` and one shared by `Command`, `Response`, and `Event` messages. Each counter starts at zero on a new connection. A truck must establish a new connection whenever it resets either counter, including after a reboot or platoon exit/entry. A retry reuses the same Sender Vehicle ID, Message ID, Origin Vehicle ID, and CreatedAt. A forwarder sets Sender Vehicle ID to its own ID, assigns a new Message ID from its counter, and preserves Origin Vehicle ID and CreatedAt; forwarding does not refresh message age. When a truck reconnects, it completes the JoinRequest/JoinResponse procedure; the resulting `AddParticipant` informs peers to reset that truck's duplicate-tracking state before accepting its restarted counters. Duplicate state is also reset for a direct peer when its connection is newly established.
 
-Urgent identifies an immediate fresh update on a locally detected emergency-braking/MRM transition. It changes queue priority, not the payload fields or receiver control rules. Validate origin and the required sample age/validity; it is not an actuator command. Subsequent normal updates still provide current motion/intent and braking indications and must not be ignored merely because they are normal. The receiver need not know the sender’s control mode to use valid telemetry.
+Message ID identifies a transmission on its current hop; the pair `(Sender Vehicle ID, Message Type, Message ID)` is used for retries and hop-level duplicate detection. Origin Vehicle ID preserves source attribution across forwarding. For `Response` messages, Correlation ID refers to the Message ID received from the adjacent sender on the current hop. It is omitted from all other message types.
 
-There is no generic urgent or receipt-requested header flag. Management priority follows subtype/notice kind. A minimum-risk-stop notice can be prioritised while its outer type remains 2; relaying is not an emergency-braking delivery guarantee. Receipt/retry policy is fixed by the exchange: no telemetry ACK and no ACK-of-ACK.
+The common IVCOMM header is 23 bytes for Telemetry, Command, and Event messages, and 27 bytes for Response messages (which include Correlation ID). Expected frame lengths below include the 2-byte length prefix. The prefix value is the total frame length minus those 2 bytes.
 
-## 3. VehicleUpdate
+Per-message header tables refer to the common fields; each includes Sender Vehicle ID, Origin Vehicle ID, CreatedAt, and the type-scoped Message ID / Telemetry Sequence.
 
-See the protocol for [data semantics](protocol.md#23-vehicleupdate-data) and [urgent publication and emergency-braking behaviour](protocol.md#28-emergency-braking-and-group-stop-notification).
+## 2. Telemetry Messages
 
-### Telemetry header — 46 bytes
+### 2.1. VehicleUpdate
 
-Offsets start at the application record, including the two shared bytes.
+**Header**
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `version` | 1. |
-| 1 | 1 | `message_type` | 0 urgent or 1 normal; identical payload layout. |
-| 2–9 | 8 | `platoon_id` | Platoon instance. |
-| 10–17 | 8 | `source_id` | Publishing vehicle. |
-| 18–25 | 8 | `session_id` | Publishing session. |
-| 26–33 | 8 | `sequence` | New per-session sequence for each new publication. |
-| 34–41 | 8 | `created_at_us` | Creation time in the declared clock domain. |
-| 42–45 | 4 | `time_domain_id` | Common time-domain ID identifying the agreed reference time scale and epoch, not time since this on-board system started. |
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Telemetry (`0x01`) |
+| Message Subtype | `VehicleUpdate` (`0x01`) |
+| Sender Vehicle ID / Message ID | Common fields from Section 1 |
+| Correlation ID | None |
 
-### Telemetry payload — 69 bytes
+**Expected frame length:** 33 bytes total (2-byte prefix value: 31).
 
-Payload starts at application byte **46** and is exactly **69 bytes**. Recipient is implicitly every direct listener. 
+**Expected response:** No
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0–1 | 2 | `validity_mask` | Validity meanings below; bits 11–15 zero. |
-| 2 | 1 | `input_event_status` | Packed input validity, forward relationship and braking flags; bit map below. |
-| 3–4 | 2 | `speed_cms` | Unsigned; 0.01 m/s per unit. |
-| 5–6 | 2 | `acceleration_mms2` | Signed; 0.001 m/s² per unit. |
-| 7–8 | 2 | `desired_acceleration_mms2` | Signed; 0.001 m/s² per unit. |
-| 9–16 | 8 | `predecessor_id` | Assigned preceding member ID, meaningful only with its validity bit. |
-| 17–24 | 8 | `state_sample_us` | Actual sample time for reported current motion/braking data. |
-| 25–32 | 8 | `intent_sample_us` | Actual source time of motion intent. |
-| 33–40 | 8 | `status_sample_us` | Actual source time of status/relationship information. |
-| 41–44 | 4 | `clock_uncertainty_us` | Bound on sender clock error relative to the common reference; not a promised accuracy. |
-| 45–60 | 16 | `membership_digest` | First 16 bytes of the SHA-256 summary defined below. |
-| 61–68 | 8 | `episode_id` | Locally unique event episode ID within source/session. |
+**Payload:**
 
-### Membership digest
+All telemetry values in one `VehicleUpdate` are treated as a snapshot created at the header's `CreatedAt` time. Invalid measurement storage is zero; the corresponding validity bit is clear.
 
-Encode each current RecordRef as 33 bytes, include retained departure and unresolved competing current references, remove exact duplicates, sort lexicographically by unsigned bytes, concatenate and SHA-256 hash. Use the first 16 bytes. Superseded dependency history is retained when needed but not counted as current state. An empty set hashes empty input. This detects possible disagreement, not proof of correct/complete membership.
+| Payload offset | Size | Field | Encoding |
+|---:|---:|---|---|
+| 0 | 1 byte | ValidityMask | Bit 0: Speed valid. Bit 1: ActualAcceleration valid. Bit 2: DesiredAcceleration valid. Bits 3–7 are zero. |
+| 1 | 2 bytes | Speed | Unsigned 16-bit; 0.01 m/s per unit. |
+| 3 | 2 bytes | ActualAcceleration | Signed 16-bit two's complement; 0.001 m/s² per unit. |
+| 5 | 2 bytes | DesiredAcceleration | Signed 16-bit two's complement; 0.001 m/s² per unit. |
+| 7 | 1 byte | BrakingStatus | Bit 0: braking active. Bit 1: emergency braking active. Bits 2–7 are zero. |
 
-### Bit allocation in the packed status bytes
+Reject nonzero reserved bits. The telemetry sequence increments for each new `VehicleUpdate` sent by the current Sender Vehicle ID. A forwarder assigns a new sequence; retries on that hop reuse it. Origin Vehicle ID and CreatedAt remain unchanged during forwarding.
 
-Payload byte 2, input_event_status:
+## 3. Command Messages
 
-| Bits | Width | Parameter | Values / interpretation |
-|---|---:|---|---|
-| 0 | 1 | Local motion inputs usable | Required local motion inputs usable. |
-| 1 | 1 | Forward-observation inputs usable | Required local forward-observation inputs usable. |
-| 2–4 | 3 | forward_relationship | 0 unknown; 1 assigned member matches actual vehicle ahead; 2 cut-in; 3 unidentified vehicle; 4 no assigned predecessor; 5–7 invalid. |
-| 5 | 1 | Braking active | Actual braking-active indication; requires validity bit 2. |
-| 6 | 1 | Emergency braking active | Actual emergency-braking indication; requires validity bit 2. |
-| 7 | 1 | Reserved bit | Zero; this is final-byte bit padding, not a reserved byte field. |
+### 3.1. JoinRequest
 
-`[ zero:1 ][ emergency:1 ][ braking:1 ][ forward relationship:3 ][ forward input:1 ][ motion input:1 ]`
+**Header**
 
-Only an invalid/unused **subfield** is zeroed, not the entire shared byte. For example, invalid braking data zero bits 5–6 of input_event_status and clear validity bit 2, while preserving the input/relationship bits. 
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Command (`0x02`) |
+| Message Subtype | `JoinRequest` (`0x01`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | None |
 
-### Validity and status interpretation
+**Expected frame length:** 25 bytes total (2-byte prefix value: 23).
 
-Validity-mask bits: 0 speed; 1 actual acceleration; 2 braking/emergency indications; 3 desired acceleration; 4 predecessor ID; 5 state sample time; 6 intent sample time; 7 status sample time; 8 clock-uncertainty bound; 9 membership digest; 10 episode ID. Bits 11–15 are zero.
+**Expected response:** `JoinResponse`
 
-If a field is invalid, transmit zero in its storage bytes with its validity bit clear. Zero is also a valid measurement when the bit is set. Use explicit unknown enum values and input-validity subfields for other status fields. Preserve neighbouring parameters when changing one packed subfield. An unavailable clock-uncertainty bound is **not** zero error. Missing required times, stale status or unknown error bound prevents claiming freshness for control that depends on them.
+**Payload:** Empty. The Tail evaluates admission using locally available information.
 
-All current-motion fields share state_sample_us; if their source samples differ, use the oldest contributing source time conservatively. Intent has its own source time; republishing it does not refresh it. Status has its own source time. An active emergency state is not cleared merely because a later packet is absent or invalid. Episode IDs are scoped to source/session and remain stable during that episode.
+### 3.2. MembershipSnapshotRequest
 
-Operation identity, phase and operation-specific readiness are carried in PlatoonManagement. The publishing truck keeps its control mode, ACC/CACC readiness, required-link health and actuation availability local; they are not transmitted in VehicleUpdate. Receivers use the required motion/intent data with their validity and source times together with their own local inputs. An unavailable intent is marked invalid rather than inferred from the sender’s mode. MRM is not a telemetry mode/event field; the separate minimum-risk-stop management notice remains defined in the protocol. No unused reserve bytes are allocated in this payload. Unusable control data do not by themselves revoke membership.
+**Header**
 
-Clock synchronisation follows protocol section 3.3.1; freshness checks include both sender and receiver uncertainty.
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Command (`0x02`) |
+| Message Subtype | `MembershipSnapshotRequest` (`0x02`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | None |
 
-Encoding example: speed 25 m/s is 2500 at 0.01 m/s per unit, bytes `09 C4`. Desired acceleration -0.5 m/s² is -500 at 0.001 m/s² per unit, bytes `FE 0C`. These are encoding examples, not driving limits or actuator commands.
+**Expected frame length:** 25 bytes total (2-byte prefix value: 23).
 
-## 4. PlatoonManagement framing
+**Expected response:** `MembershipSnapshot`
 
-Reliable delivery, application-level acknowledgements and relaying follow [protocol section 3.1](protocol.md#31-reliable-management-forwarding).
+**Payload:** Empty. The request asks for the peer's full locally maintained membership state.
 
-### Prefix — length before the body
+### 3.3. AddParticipant
 
-Offsets start at the application record.
+**Header**
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `version` | 1. |
-| 1 | 1 | `message_type` | 2. |
-| 2–5 | 4 | `body_length` | B: byte length of the entire following management body; excludes this six-byte prefix. |
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Command (`0x02`) |
+| Message Subtype | `AddParticipant` (`0x03`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | None |
 
-Body order: **28-byte hop wrapper → 57-byte origin header → 24-byte operation reference → subtype fields/binary lists**.
+**Expected frame length:** 29 bytes total (2-byte prefix value: 27).
 
-body_length = 28 + 57 + 24 + subtype_data_length. Full application length = 6 + body_length. The subtype is inside the body at body offset 28 / application byte 34. No separate family/subtype/flags are repeated in the shared prefix.
+**Expected response:** `Acknowledgement`
 
-For TCP, accumulate six prefix bytes, validate version/type and bounded body_length, then read exactly that body. Reads may split a message or combine messages; retain unconsumed bytes. Do not add a second TCP length prefix. A broken connection requires same-message/operation retry and reconciliation, not assumed application success.
+**Payload:**
 
-### Forwarding wrapper
+| Payload field | Type / size | Description |
+|---|---|---|
+| Participant Vehicle ID | 4 bytes; unsigned 32-bit | ID of the truck to add to the receiver's local participant set. |
 
-Offsets start at this structure. Fixed part: **28 bytes**.
+### 3.4. RemoveParticipant
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0–7 | 8 | `previous_hop_id` | Actual sender of this neighbour hop. |
-| 8–15 | 8 | `previous_hop_session_id` | Session authenticated by the hop adapter. |
-| 16–23 | 8 | `next_hop_id` | Immediate receiving platoon neighbour; resolve to the Dispatch-supplied IPv4 address. |
-| 24–25 | 2 | `hop_count` | 1 on first hop; incremented on forwarding. |
-| 26–27 | 2 | `hop_limit` | Positive configured bound; forwarding cannot increase it. |
+**Header**
 
-The next structure follows these 28 bytes. Version already defines the wrapper: no separate wrapper version, reserved bytes or duplicate inner length. A relay changes its hop identity/target and increments hop_count, never hop_limit or original deadline. Reject loops and hop_count > hop_limit.
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Command (`0x02`) |
+| Message Subtype | `RemoveParticipant` (`0x04`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | None |
 
-### Original management header
+**Expected frame length:** 30 bytes total (2-byte prefix value: 28).
 
-Offsets start at this structure. Fixed part: **57 bytes**.
+**Expected response:** `Acknowledgement`
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `subtype` | Code 1–9 below. |
-| 1–8 | 8 | `platoon_id` | Requested/current platoon instance. |
-| 9–16 | 8 | `source_id` | Original logical-message issuer. |
-| 17–24 | 8 | `session_id` | Original issuer session. |
-| 25–32 | 8 | `sequence` | Original logical-message sequence. |
-| 33–40 | 8 | `destination_id` | Addressed vehicle or all ones for group dissemination. |
-| 41–48 | 8 | `created_at_us` | Original creation time. |
-| 49–52 | 4 | `lifetime_ms` | Positive validity duration from original creation. |
-| 53–56 | 4 | `time_domain_id` | Clock domain of creation time. |
+**Payload:**
 
-Preserve this origin header and all operation/subtype bytes when relaying. Logical message identity is source/session/sequence. A retry preserves that identity, original payload and expiry; an updated result may be a new message for the same operation. The security adapter protects original provenance as well as each mutable hop, binding version/type to the protected context. A neighbour connection alone cannot prove a remote origin.
+| Payload field | Type / size | Description |
+|---|---|---|
+| Participant Vehicle ID | 4 bytes; unsigned 32-bit | ID of the truck to remove from the receiver's local participant set. |
+| Removal cause | 1 byte; enum | `0x01` planned departure; `0x02` communication failure. Other values are invalid in v1. |
 
-Assess lifetime from original created_at_us, time domain and bounded clock error; forwarding/retry does not refresh it. The security adapter defines external protection overhead and framing; no CRC, nonce or authentication-tag bytes are included in these application sizes.
+## 4. Response Messages
 
-### Operation reference
+### 4.1. JoinResponse
 
-Offsets start at this structure. Fixed part: **24 bytes**.
+**Header**
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0–7 | 8 | `requester_id` | Operation initiator. |
-| 8–15 | 8 | `requester_session_id` | Initiating session. |
-| 16–23 | 8 | `operation_id` | Nonzero unique ID within requester/session; unchanged across retry/results. |
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Response (`0x03`) |
+| Message Subtype | `JoinResponse` (`0x01`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | Message ID of the `JoinRequest` received on this hop |
 
-Every subtype, including Ack, carries this reference after the origin header. Responses/changes/ACKs retain the initiating operation context. Unsolicited notices/changes start an issuer-scoped operation. A candidate’s authenticated JoinRequest is agreement to join; no JoinConfirm/reservation is introduced.
+**Expected frame length:** 30 bytes minimum, plus 1 byte when rejected (2-byte prefix value: 28 or 29).
 
-| Subtype | Code | Purpose |
-|---|---:|---|
-| JoinRequest | 1 | Authorised candidate requests rear admission. |
-| JoinResponse | 2 | Tail returns confirmed/rejected admission. |
-| MembershipChange | 3 | Disseminates confirmed records. |
-| MembershipSnapshotRequest | 4 | Requests missing/full known membership. |
-| MembershipSnapshot | 5 | Returns records and current references. |
-| OperationRequest | 6 | Planned leave preparation. |
-| OperationReport | 7 | Local readiness/progress/completion. |
-| PlatoonNotice | 8 | Group-relevant condition. |
-| Ack | 9 | Hop receipt or final application result. |
+**Expected response:** No
 
-The subtype occupies one byte in the origin header; it is not repeated in each subtype payload. Subtype-data offsets below start after the operation reference. Requests/responses do not require direct leader reachability.
+**Payload:**
 
-## 5. Reusable binary structures
+| Payload field | Type / size | Description |
+|---|---|---|
+| Admission decision | 1 byte; enum | `0x01` accepted; `0x02` rejected. |
+| Rejection reason | 1 byte; only when rejected | `0x01` capacity/order not permitted; `0x02` other operational reason; `0x03` other. Omitted when accepted. |
 
-Counts are unsigned 16-bit; blob, record and body lengths are unsigned 32-bit. Field widths are shown in the corresponding tables.
+### 4.2. MembershipSnapshot
 
-Configure bounded body, group/history, proof and queue sizes; check limits before allocation. No application fragmentation or pagination is defined. Report an oversized snapshot instead of silently dropping history; TCP segmentation does not create multiple logical operations.
+**Header**
 
-### RecordRef
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Response (`0x03`) |
+| Message Subtype | `MembershipSnapshot` (`0x02`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | Message ID of the `MembershipSnapshotRequest` received on this hop |
 
-Offsets start at this structure. Fixed part: **33 bytes**.
+**Expected frame length:** 29 bytes + (4 bytes × N), where N is the number of participant Vehicle IDs (2-byte prefix value: 27 + 4N).
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `record_kind` | 1 member; 2 attachment. |
-| 1–16 | 16 | `record_key` | Member: vehicle ID then eight zero bytes; attachment: front ID then rear ID. |
-| 17–32 | 16 | `revision` | Opaque 128-bit revision, not a global leader counter. |
+**Expected response:** No
 
-Exactly 33 bytes. References identify revisions, not a global newer/older order across issuers.
+**Payload:**
 
-### ApprovalEvidence
+| Payload field | Type / size | Description |
+|---|---|---|
+| Participant Vehicle IDs | Repeated 4-byte unsigned 32-bit values | Ordered from Leader to Tail. The number of IDs is the payload length divided by 4; no count field is included. Reject payloads whose length is not divisible by 4. |
 
-Offsets start at this structure. Fixed part: **22 bytes**.
+### 4.3. Acknowledgement
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0–7 | 8 | `approver_id` | Participant whose approval/observation is evidenced. |
-| 8–15 | 8 | `approver_session_id` | Its relevant session. |
-| 16–17 | 2 | `proof_format` | 0 reserved and invalid; 1 selected security-adapter format. |
-| 18–21 | 4 | `proof_length` | P: byte length of following raw binary proof. |
+**Header**
 
-After the 22-byte prefix, read exactly proof_length raw binary bytes. Proof must bind the approver to the exact operation/record/observation, not merely assert a name. Reject format 0. Format 1 requires a selected external security adapter and is not an interoperable crypto format until that adapter is specified. Zero-length/unverifiable required proof does not count as approval. Authenticated original requests and credential evidence can be retained using the adapter’s binary representation, not JSON or a bare boolean.
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Response (`0x03`) |
+| Message Subtype | `Acknowledgement` (`0x03`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | Message ID assigned by the adjacent sender to the message being acknowledged on this hop |
 
-### Authorisation
+**Expected frame length:** 30 bytes minimum, plus 1 byte when rejected (2-byte prefix value: 28 or 29).
 
-Offsets start at this structure. Fixed part: **6 bytes**.
+**Expected response:** No
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0–1 | 2 | `credential_format` | 0 reserved and invalid; 1 selected credential-adapter format. |
-| 2–5 | 4 | `credential_length` | C: byte length of following credential/evidence bytes; never a private key. |
+**Payload:**
 
-Read credential_length raw binary bytes after this 6-byte prefix. The tail checks advance permission, identity and permitted order/capacity. No sensing/CACC-ready field is required for admission. Reject format 0; format 1 belongs to the selected credential adapter. No private key is transmitted.
+| Payload field | Type / size | Description |
+|---|---|---|
+| Outcome | 1 byte; enum | `0x01` applied/accepted; `0x02` already applied (duplicate); `0x03` rejected. |
+| Rejection reason | 1 byte; only when rejected | `0x01` invalid or unsupported message; `0x02` rejected in current state; `0x03` other. Omitted unless Outcome is `0x03`. |
 
-### Record
+## 5. Event Messages
 
-Offsets start at this structure. Fixed part: **102 bytes**.
+### 5.1. CutInNotice
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0–3 | 4 | `record_length` | Total bytes of this Record, including this length field. |
-| 4 | 1 | `record_kind` | 1 member; 2 attachment. |
-| 5 | 1 | `record_state` | 1 admitted/present attachment; 2 departed/removed attachment, interpreted with kind. |
-| 6–21 | 16 | `record_key` | Key convention from RecordRef. |
-| 22–37 | 16 | `revision` | New revision. |
-| 38–45 | 8 | `issuer_id` | Authorised change issuer. |
-| 46–53 | 8 | `issuer_session_id` | Originating session. |
-| 54–61 | 8 | `issuer_sequence` | Original change identity. |
-| 62–69 | 8 | `committed_at_us` | Actual commitment time, preserved in snapshots. |
-| 70–73 | 4 | `time_domain_id` | Clock domain of commitment time. |
-| 74–81 | 8 | `requester_id` | Initiator of this record’s operation. |
-| 82–89 | 8 | `requester_session_id` | Initiating session. |
-| 90–97 | 8 | `operation_id` | Original operation. |
-| 98–99 | 2 | `dependency_count` | D: following base RecordRefs. |
-| 100–101 | 2 | `approval_count` | A: following ApprovalEvidence entries. |
+**Header**
 
-After 102 fixed bytes, read dependency_count RecordRefs, then approval_count ApprovalEvidence entries. record_length = 102 + 33 × dependency_count + sum(22 + proof_length for each approval). Consume exactly that many bytes. Dependencies include preceding/base revisions; genesis has none. Validate kind/state/key and authorisation together. Admission retains authenticated candidate-request evidence and the tail decision; removal retains locally required approvals/evidence. Missing/conflicting evidence is uncertainty, not success.
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Event (`0x04`) |
+| Message Subtype | `CutInNotice` (`0x01`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | None |
 
-### Snapshot
+**Expected frame length:** 25 bytes total (2-byte prefix value: 23).
 
-Offsets start at this structure. Fixed part: **21 bytes**.
+**Expected response:** No
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `snapshot_kind` | 0 complete known current set; 1 requested subset/history. |
-| 1–2 | 2 | `record_count` | R: following Records. |
-| 3–4 | 2 | `current_ref_count` | K: current RecordRefs following the Records. |
-| 5–20 | 16 | `source_digest` | Digest of source’s current known set, not just of an arbitrary subset. |
+**Payload:** Empty. The event subtype and common header identify the cut-in notice.
 
-After 21 fixed bytes, read record_count Records, then current_ref_count RecordRefs. Snapshot size = 21 + sum(record_length) + 33 × current_ref_count. A full snapshot supplies current references used for source_digest and relevant history/evidence. A subset may supply dependencies without claiming they are the whole digest input. Every current reference resolves to a validated local or supplied record. A snapshot is not independent admission authority.
+### 5.2. EmergencyBrake
 
-All application membership/operation structure is binary. Credential/proof bytes are adapter output, not arbitrary application text. Their actual cryptographic algorithm/credential syntax remains a deployment decision. No JSON fallback or generic JSON details block is used.
+**Header**
 
-Expiry of a record's original transport message does not erase committed history. A fresh snapshot may carry old authenticated records without re-executing an expired request.
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Event (`0x04`) |
+| Message Subtype | `EmergencyBrake` (`0x02`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | None |
 
-## 6. Management subtype data
+**Expected frame length:** 25 bytes total (2-byte prefix value: 23).
 
-### JoinRequest — code 1
+**Expected response:** `Acknowledgement`
 
-Subtype data is one Authorisation structure: 6 + credential_length bytes. Desired platoon and candidate origin are in the origin header. Duplicate operation requests return the cached/current committed result. Authorisation does not activate CACC.
+**Payload:** Empty. The event subtype and common header identify the emergency-braking event.
 
-### JoinResponse — code 2
+### 5.3. MinimumRiskManeuver
 
-Offsets start at this structure. Fixed part: **11 bytes**.
+**Header**
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `decision` | Packed status/reason/snapshot-present, defined below. |
-| 1–8 | 8 | `predecessor_id` | Confirmed assigned front member; zero on rejection. |
-| 9–10 | 2 | `record_count` | R: following admission Records. |
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Event (`0x04`) |
+| Message Subtype | `MinimumRiskManeuver` (`0x03`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | None |
 
-Decision byte: bits 0–1 status (1 confirmed, 2 rejected); bits 2–5 reason (0–9); bit 6 snapshot present; bit 7 zero. Then read record_count admission Records and, if bit 6 is set, one Snapshot. Confirmed requires reason=0, nonzero predecessor and validated records for the new member/attachment. Rejected requires nonzero reason, predecessor=0, record_count=0 and no snapshot. Reason 9 (`not_tail`) triggers a request for updated Dispatch connection information; it does not mean failed authorisation. There is no reserved status. Delivery ACK is not permission to join; a lost ACK does not undo committed admission.
+**Expected frame length:** 25 bytes total (2-byte prefix value: 23).
 
-### MembershipChange — code 3
+**Expected response:** `Acknowledgement`
 
-Offsets start at this structure. Fixed part: **2 bytes**.
+**Payload:** Empty. The event subtype and common header identify the minimum-risk maneuver event.
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0–1 | 2 | `record_count` | R: following Records. |
+### 5.4. ManualTakeover
 
-Read record_count Records after this fixed part. Validate original evidence/dependencies; apply once and propagate. Do not invent a competing change from an old replica.
+**Header**
 
-### MembershipSnapshotRequest — code 4
+| Field | Value |
+|---|---|
+| Protocol Version | `0x01` |
+| Message Type | Event (`0x04`) |
+| Message Subtype | `ManualTakeover` (`0x04`) |
+| Sender ID / Message ID | Common fields from Section 1 |
+| Correlation ID | None |
 
-Offsets start at this structure. Fixed part: **3 bytes**.
+**Expected frame length:** 25 bytes total (2-byte prefix value: 23).
 
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `request_kind` | 0 full known state; 1 requested missing references. |
-| 1–2 | 2 | `ref_count` | K: following RecordRefs; zero for full request. |
+**Expected response:** `Acknowledgement`
 
-Read ref_count RecordRefs after this fixed part. Kind 0 requires ref_count=0; kind 1 requires at least one reference. Any authorised reachable holder can respond, not only the leader.
-
-### MembershipSnapshot — code 5
-
-Subtype data is exactly one Snapshot structure, including its 21-byte prefix and binary records/references. No operation reference/subtype byte is repeated inside it.
-
-### OperationRequest — code 6
-
-Offsets start at this structure. Fixed part: **5 bytes**.
-
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `operation_kind` | 1 planned leave; no other kind currently defined. |
-| 1–2 | 2 | `affected_count` | V: following affected vehicle IDs. |
-| 3–4 | 2 | `base_ref_count` | K: base RecordRefs following those IDs. |
-
-Read affected_count distinct unsigned 64-bit vehicle IDs, then base_ref_count RecordRefs. Size = 5 + 8 × affected_count + 33 × base_ref_count. Only affected immediate neighbours approve local leave preparation; deadline is in the origin header.
-
-### OperationReport — code 7
-
-Offsets start at this structure. Fixed part: **5 bytes**.
-
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `progress` | Packed phase/reason/readiness, defined below. |
-| 1–2 | 2 | `base_ref_count` | K: following base RecordRefs. |
-| 3–4 | 2 | `evidence_count` | A: ApprovalEvidence entries following those references. |
-
-Progress byte: bits 0–2 phase (1 preparing, 2 ready, 3 proceed, 4 completed, 5 aborted); bits 3–6 reason (0–8); bit 7 readiness currently valid. Then read base_ref_count RecordRefs and evidence_count ApprovalEvidence entries. Ready requires current readiness. Receipt does not establish physical readiness/completion. Proceed coordinates status; permission shown to the driver still needs current local checks. A takeover request is not actual takeover.
-
-### PlatoonNotice — code 8
-
-Offsets start at this structure. Fixed part: **21 bytes**.
-
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | `notice_status` | Packed notice kind/reason, defined below. |
-| 1–8 | 8 | `subject_id` | Vehicle concerned; zero only for group-level notice. |
-| 9–16 | 8 | `episode_id` | Origin/session-scoped episode. |
-| 17–18 | 2 | `ref_count` | K: following relevant RecordRefs. |
-| 19–20 | 2 | `evidence_count` | A: following ApprovalEvidence entries. |
-
-Notice-status byte: bits 0–1 kind (1 minimum-risk stop, 2 observed unexpected departure, 3 membership uncertainty); bits 2–5 reason (0–8); bits 6–7 zero. Then read ref_count RecordRefs and evidence_count ApprovalEvidence entries. Queue priority follows kind: minimum-risk stop urgent, other kinds normal. Local more urgent responses always take precedence. Expiry is in the origin header; duplicate episodes do not execute the same response again. Radio silence alone is not physical-departure evidence.
-
-### Ack — code 9
-
-Offsets start at this structure. Fixed part: **25 bytes**.
-
-| Offsets | Bytes | Field | Meaning |
-|---|---:|---|---|
-| 0–7 | 8 | `acknowledged_source_id` | Original sender of acknowledged message. |
-| 8–15 | 8 | `acknowledged_session_id` | Its original session. |
-| 16–23 | 8 | `acknowledged_sequence` | Its original sequence. |
-| 24 | 1 | `ack_status` | Packed kind/result/reason, defined below. |
-
-Ack-status byte: bit 0 kind (0 hop receipt, 1 final application result); bits 1–2 result (0 accepted/applied, 1 rejected, 2 pending); bits 3–6 reason (0–9). Reason 9 is valid only for a rejected final admission result, not a hop receipt. Bit 7 is zero. Pending is permitted only for final application result. Fixed subtype size is 25 bytes. Never ACK an Ack or VehicleUpdate. Hop receipt is not whole-group delivery or physical readiness. Direct application responses can prove receipt without an extra redundant receipt message; forwarded steps use the receipt/retry handling defined by the exchange.
-
-### Reason codes
-
-0 none/success; 1 authorisation failed; 2 wrong platoon; 3 order/capacity not permitted; 4 affected records busy; 5 unresolved membership; 6 incompatible format/version; 7 expired operation; 8 other locally identified failure; 9 not_tail (admission result only). Codes, not free-form text. Reject unknown or context-inapplicable values. A rejection cannot replace an already committed result merely because its response was lost.
-
----
+**Payload:** Empty. The event subtype and common header identify the manual-takeover event.
