@@ -26,7 +26,7 @@ The documentation is under development and will be refined as the project progre
 |---|---|
 | [ProjectReport.md](docs/ProjectReport.md) | Project report covering inter-truck communication data, communication and vehicle behaviour state machines, and the control activity diagram. |
 | [system-requirements.md](docs/requirements/system-requirements.md) | On-board system requirements in EARS format. |
-| [TPA_Architecture.md](docs/TPA_Architecture.md) | Proposed subsystem architecture and C++ class structure, including component responsibilities, interfaces, and local control and safety responsibilities. |
+| [TPA_Architecture.md](docs/design_model/TPA_Architecture.md) | Proposed subsystem architecture and C++ class structure, including component responsibilities, interfaces, and local control and safety responsibilities. |
 | [system-scope-and-roles.md](docs/requirements/system-scope-and-roles.md) | System purpose, boundaries, responsibilities, external interactions, stakeholders, and actors. |
 | [use-cases.md](docs/use_cases/use-cases.md) | Overview of the ten use cases with links to individual descriptions. |
 | [glossary.md](docs/glossary.md) | Shared definitions of project terminology to support consistent use across the documentation. |
